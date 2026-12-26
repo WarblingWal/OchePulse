@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "110437838872",
+    "project_id": "ochepulse",
+    "storage_bucket": "ochepulse.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:110437838872:android:5139d82650271b910e936d",
+        "android_client_info": {
+          "package_name": "com.ochepulse.oche_pulse"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC22vmb_kmIykwexUqmuWSSRXwhCuJssUU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
