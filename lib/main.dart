@@ -78,6 +78,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
     return ValueListenableBuilder<String>(
       valueListenable: FirebaseService.activeGroupIdNotifier,
       builder: (context, activeGroupId, _) {
+        if (activeGroupId.isEmpty) {
+          return const _WelcomeOnboardingScreen();
+        }
+
         final screens = [
           HomeScreen(key: ValueKey('home_$activeGroupId')),
           CompeteScreen(key: ValueKey('compete_$activeGroupId')),
@@ -317,4 +321,331 @@ class _NavItem {
   final IconData icon;
   final String label;
   const _NavItem({required this.icon, required this.label});
+}
+
+class _WelcomeOnboardingScreen extends StatefulWidget {
+  const _WelcomeOnboardingScreen();
+
+  @override
+  State<_WelcomeOnboardingScreen> createState() =>
+      _WelcomeOnboardingScreenState();
+}
+
+class _WelcomeOnboardingScreenState extends State<_WelcomeOnboardingScreen> {
+  final _firebaseService = FirebaseService();
+  final _createNameController = TextEditingController();
+  final _joinCodeController = TextEditingController();
+  final _restoreCodeController = TextEditingController();
+
+  bool _isBusy = false;
+
+  @override
+  void dispose() {
+    _createNameController.dispose();
+    _joinCodeController.dispose();
+    _restoreCodeController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleCreate() async {
+    final name = _createNameController.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a name for your darts group!')),
+      );
+      return;
+    }
+    setState(() => _isBusy = true);
+    try {
+      final created = await _firebaseService.createGroup(name);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Created "${created.name}"! Invite code: ${created.joinCode}',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isBusy = false);
+      }
+    }
+  }
+
+  Future<void> _handleJoin() async {
+    final code = _joinCodeController.text.trim().toUpperCase();
+    if (code.isEmpty) {
+      return;
+    }
+    setState(() => _isBusy = true);
+    try {
+      final joined = await _firebaseService.joinGroupByCode(code);
+      if (!mounted) {
+        return;
+      }
+      if (joined == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No group found with that code — check and retry!'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isBusy = false);
+      }
+    }
+  }
+
+  Future<void> _handleRestore() async {
+    final code = _restoreCodeController.text.trim().toUpperCase();
+    if (code.isEmpty) {
+      return;
+    }
+    setState(() => _isBusy = true);
+    try {
+      final restored = await _firebaseService.restoreProfileByCode(code);
+      if (!mounted) {
+        return;
+      }
+      if (!restored) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No profile found for that recovery code — check and retry!',
+            ),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile & groups restored!')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isBusy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: GlassBackground(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(
+                    Icons.gps_fixed_rounded,
+                    size: 56,
+                    color: AppColors.neonGreen,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'OCHEPULSE',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 30,
+                      letterSpacing: 3,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Create your private darts group or join an existing one to step up to the oche.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: Colors.white.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+
+                  // 1. Create a New Group
+                  GlassCard(
+                    borderColor: AppColors.neonGreen.withValues(alpha: 0.45),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '1. CREATE A NEW GROUP',
+                          style: TextStyle(
+                            fontSize: 11,
+                            letterSpacing: 1.8,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.neonGreen,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _createNameController,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: InputDecoration(
+                            hintText: 'e.g. Family Darts or Pub League',
+                            filled: true,
+                            fillColor: Colors.white.withValues(alpha: 0.06),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: ElevatedButton(
+                            onPressed: _isBusy ? null : _handleCreate,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.neonGreen,
+                              foregroundColor: Colors.black,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: const Text(
+                              'Create Group',
+                              style: TextStyle(fontWeight: FontWeight.w900),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // 2. Join with 6-Char Invite Code
+                  GlassCard(
+                    borderColor: AppColors.cyan.withValues(alpha: 0.4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '2. JOIN WITH GROUP CODE',
+                          style: TextStyle(
+                            fontSize: 11,
+                            letterSpacing: 1.8,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.cyan,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _joinCodeController,
+                                textCapitalization:
+                                    TextCapitalization.characters,
+                                decoration: InputDecoration(
+                                  hintText: 'e.g. BULL26',
+                                  filled: true,
+                                  fillColor: Colors.white.withValues(
+                                    alpha: 0.06,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              height: 52,
+                              child: ElevatedButton(
+                                onPressed: _isBusy ? null : _handleJoin,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.cyan,
+                                  foregroundColor: Colors.black,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Join',
+                                  style: TextStyle(fontWeight: FontWeight.w900),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // 3. Restore Profile on a New Phone
+                  GlassCard(
+                    borderColor: AppColors.gold.withValues(alpha: 0.35),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '3. NEW PHONE? RESTORE MY PROFILE',
+                          style: TextStyle(
+                            fontSize: 11,
+                            letterSpacing: 1.6,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.gold,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _restoreCodeController,
+                                textCapitalization:
+                                    TextCapitalization.characters,
+                                decoration: InputDecoration(
+                                  hintText: 'e.g. OCH-94K2',
+                                  filled: true,
+                                  fillColor: Colors.white.withValues(
+                                    alpha: 0.06,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              height: 52,
+                              child: ElevatedButton(
+                                onPressed: _isBusy ? null : _handleRestore,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.gold,
+                                  foregroundColor: Colors.black,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Restore',
+                                  style: TextStyle(fontWeight: FontWeight.w900),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

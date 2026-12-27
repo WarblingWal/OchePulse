@@ -341,144 +341,149 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                     ),
                     border: Border.all(color: AppColors.neonGreen, width: 1.5),
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.emoji_events_rounded,
-                        color: AppColors.gold,
-                        size: 42,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Confirm $activeName Checkout?',
-                        style: const TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Checkout: $activeScore pts',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.neonGreen,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Darts used on checkout visit
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [1, 2, 3].map((d) {
-                          final chosen = dartsUsedOnFinish == d;
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: ChoiceChip(
-                              label: Text('$d ${d == 1 ? 'Dart' : 'Darts'}'),
-                              selected: chosen,
-                              selectedColor: AppColors.cyan,
-                              labelStyle: TextStyle(
-                                color: chosen ? Colors.black : Colors.white,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              onSelected: (_) =>
-                                  setModalState(() => dartsUsedOnFinish = d),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Winning Double Selector (for Favourite Double stat!)
-                      if (_doubleOut) ...[
-                        Text(
-                          'Winning Double Hit:',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.white.withValues(alpha: 0.7),
-                          ),
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.emoji_events_rounded,
+                          color: AppColors.gold,
+                          size: 42,
                         ),
                         const SizedBox(height: 8),
-                        SizedBox(
-                          height: 40,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: DartsLogic.commonDoubles.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: 8),
-                            itemBuilder: (_, i) {
-                              final dbl = DartsLogic.commonDoubles[i];
-                              final chosen = selectedDouble == dbl;
-                              return ChoiceChip(
-                                label: Text(dbl),
-                                selected: chosen,
-                                selectedColor: AppColors.neonGreen,
-                                labelStyle: TextStyle(
-                                  color: chosen ? Colors.black : Colors.white,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                                onSelected: (_) =>
-                                    setModalState(() => selectedDouble = dbl),
-                              );
-                            },
+                        Text(
+                          'Confirm $activeName Checkout?',
+                          style: const TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const SizedBox(height: 18),
-                      ],
+                        const SizedBox(height: 4),
+                        Text(
+                          'Checkout: $activeScore pts',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.neonGreen,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
 
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => Navigator.of(ctx).pop(),
-                              style: OutlinedButton.styleFrom(
-                                side: const BorderSide(color: Colors.white24),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
+                        // Darts used on checkout visit
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [1, 2, 3].map((d) {
+                            final chosen = dartsUsedOnFinish == d;
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
                               ),
-                              child: const Text('Back'),
+                              child: ChoiceChip(
+                                label: Text('$d ${d == 1 ? 'Dart' : 'Darts'}'),
+                                selected: chosen,
+                                selectedColor: AppColors.cyan,
+                                labelStyle: TextStyle(
+                                  color: chosen ? Colors.black : Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                onSelected: (_) =>
+                                    setModalState(() => dartsUsedOnFinish = d),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Winning Double Selector (for Favourite Double stat!)
+                        if (_doubleOut) ...[
+                          Text(
+                            'Winning Double Hit:',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.white.withValues(alpha: 0.7),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: 2,
-                            child: ElevatedButton(
-                              onPressed: () {
-                                Navigator.of(ctx).pop();
-                                _completeLeg(
-                                  checkoutScore: activeScore,
-                                  dartsUsed: dartsUsedOnFinish,
-                                  winningDouble: selectedDouble,
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            height: 40,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: DartsLogic.commonDoubles.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: 8),
+                              itemBuilder: (_, i) {
+                                final dbl = DartsLogic.commonDoubles[i];
+                                final chosen = selectedDouble == dbl;
+                                return ChoiceChip(
+                                  label: Text(dbl),
+                                  selected: chosen,
+                                  selectedColor: AppColors.neonGreen,
+                                  labelStyle: TextStyle(
+                                    color: chosen ? Colors.black : Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                  onSelected: (_) =>
+                                      setModalState(() => selectedDouble = dbl),
                                 );
                               },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.neonGreen,
-                                foregroundColor: Colors.black,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                        ],
+
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => Navigator.of(ctx).pop(),
+                                style: OutlinedButton.styleFrom(
+                                  side: const BorderSide(color: Colors.white24),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
                                 ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
+                                child: const Text('Back'),
                               ),
-                              child: const Text(
-                                'Submit Win',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 16,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              flex: 2,
+                              child: ElevatedButton(
+                                onPressed: () {
+                                  Navigator.of(ctx).pop();
+                                  _completeLeg(
+                                    checkoutScore: activeScore,
+                                    dartsUsed: dartsUsedOnFinish,
+                                    winningDouble: selectedDouble,
+                                  );
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.neonGreen,
+                                  foregroundColor: Colors.black,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Submit Win',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 16,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

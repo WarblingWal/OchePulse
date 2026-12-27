@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../models/competition_model.dart';
+import '../../models/group_model.dart';
 import '../../models/match_model.dart';
 import '../../models/player_model.dart';
 import '../../services/firebase_service.dart';
@@ -184,18 +185,36 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen> {
                   ),
 
                   Expanded(
-                    child: StreamBuilder<List<MatchModel>>(
-                      stream: _firebaseService.watchCompetitionMatches(comp.id),
-                      builder: (context, matchSnap) {
-                        final compMatches = matchSnap.data ?? [];
+                    child: StreamBuilder<GroupModel?>(
+                      stream: _firebaseService.watchCurrentGroup(),
+                      builder: (context, groupSnap) {
+                        final group = groupSnap.data;
+                        final isAdmin =
+                            group == null ||
+                            group.adminDeviceId.isEmpty ||
+                            group.adminDeviceId ==
+                                FirebaseService.currentDeviceId;
 
-                        if (_subTab == 0) {
-                          return _buildFixturesList(comp);
-                        } else if (_subTab == 1) {
-                          return _buildStandingsTable(comp, compMatches);
-                        } else {
-                          return _buildCompStats(comp, compMatches);
-                        }
+                        return StreamBuilder<List<MatchModel>>(
+                          stream: _firebaseService.watchCompetitionMatches(
+                            comp.id,
+                          ),
+                          builder: (context, matchSnap) {
+                            final compMatches = matchSnap.data ?? [];
+
+                            if (_subTab == 0) {
+                              return _buildFixturesList(
+                                comp,
+                                compMatches,
+                                isAdmin,
+                              );
+                            } else if (_subTab == 1) {
+                              return _buildStandingsTable(comp, compMatches);
+                            } else {
+                              return _buildCompStats(comp, compMatches);
+                            }
+                          },
+                        );
                       },
                     ),
                   ),
@@ -208,107 +227,157 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen> {
     );
   }
 
-  Widget _buildFixturesList(CompetitionModel comp) {
+  Widget _buildFixturesList(
+    CompetitionModel comp,
+    List<MatchModel> compMatches,
+    bool isAdmin,
+  ) {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
       itemCount: comp.fixtures.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final fix = comp.fixtures[index];
-        return GlassCard(
-          borderColor: fix.completed
-              ? Colors.white12
-              : AppColors.neonGreen.withValues(alpha: 0.45),
-          onTap: fix.completed ? null : () => _playFixture(comp, fix),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    fix.roundLabel.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 11,
-                      letterSpacing: 1.4,
-                      fontWeight: FontWeight.w800,
-                      color: fix.completed
-                          ? Colors.white54
-                          : AppColors.neonGreen,
+        return GestureDetector(
+          onLongPress: (!isAdmin || !fix.completed)
+              ? null
+              : () async {
+                  final matching = compMatches.where(
+                    (m) =>
+                        (m.player1Id == fix.player1Id &&
+                            m.player2Id == fix.player2Id) ||
+                        (m.player1Id == fix.player2Id &&
+                            m.player2Id == fix.player1Id),
+                  );
+                  if (matching.isEmpty) {
+                    return;
+                  }
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      backgroundColor: AppColors.bgMid,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      title: const Text('Delete Competition Match?'),
+                      content: Text(
+                        'Delete ${fix.player1Name} vs ${fix.player2Name} from this competition\'s recorded results?',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(ctx).pop(false),
+                          child: const Text('Cancel'),
+                        ),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.crimson,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () => Navigator.of(ctx).pop(true),
+                          child: const Text('Delete'),
+                        ),
+                      ],
                     ),
-                  ),
-                  if (!fix.completed)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 3,
+                  );
+                  if (confirmed == true) {
+                    await _firebaseService.deleteMatch(matching.first.id);
+                  }
+                },
+          child: GlassCard(
+            borderColor: fix.completed
+                ? Colors.white12
+                : AppColors.neonGreen.withValues(alpha: 0.45),
+            onTap: fix.completed ? null : () => _playFixture(comp, fix),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      fix.roundLabel.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 11,
+                        letterSpacing: 1.4,
+                        fontWeight: FontWeight.w800,
+                        color: fix.completed
+                            ? Colors.white54
+                            : AppColors.neonGreen,
                       ),
-                      decoration: BoxDecoration(
-                        color: AppColors.neonGreen,
-                        borderRadius: BorderRadius.circular(10),
+                    ),
+                    if (!fix.completed)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.neonGreen,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Text(
+                          'PLAY NOW',
+                          style: TextStyle(
+                            color: Colors.black,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
                       ),
-                      child: const Text(
-                        'PLAY NOW',
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        fix.player1Name,
                         style: TextStyle(
-                          color: Colors.black,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
+                          fontSize: 16,
+                          fontWeight: fix.winnerId == fix.player1Id
+                              ? FontWeight.w900
+                              : FontWeight.w700,
+                          color: fix.winnerId == fix.player1Id
+                              ? AppColors.neonGreen
+                              : Colors.white,
                         ),
                       ),
                     ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      fix.player1Name,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: fix.winnerId == fix.player1Id
-                            ? FontWeight.w900
-                            : FontWeight.w700,
-                        color: fix.winnerId == fix.player1Id
-                            ? AppColors.neonGreen
-                            : Colors.white,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        fix.completed
+                            ? '${fix.player1Legs} - ${fix.player2Legs}'
+                            : 'VS',
+                        style: const TextStyle(fontWeight: FontWeight.w900),
                       ),
                     ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      fix.completed
-                          ? '${fix.player1Legs} - ${fix.player2Legs}'
-                          : 'VS',
-                      style: const TextStyle(fontWeight: FontWeight.w900),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      fix.player2Name,
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: fix.winnerId == fix.player2Id
-                            ? FontWeight.w900
-                            : FontWeight.w700,
-                        color: fix.winnerId == fix.player2Id
-                            ? AppColors.neonGreen
-                            : Colors.white,
+                    Expanded(
+                      child: Text(
+                        fix.player2Name,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: fix.winnerId == fix.player2Id
+                              ? FontWeight.w900
+                              : FontWeight.w700,
+                          color: fix.winnerId == fix.player2Id
+                              ? AppColors.neonGreen
+                              : Colors.white,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         );
       },

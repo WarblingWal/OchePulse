@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/player_avatar.dart';
+import '../../models/group_model.dart';
 import '../../models/player_model.dart';
+import '../../services/firebase_service.dart';
 import 'player_edit_sheet.dart';
 
 class PlayerDetailScreen extends StatelessWidget {
@@ -174,6 +177,219 @@ class PlayerDetailScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 16),
+
+                      // Option B: Unclaimed Profile Banner (Claim with 6-Char Code / Admin View Code)
+                      if (player.ownerDeviceId.isEmpty) ...[
+                        StreamBuilder<GroupModel?>(
+                          stream: FirebaseService().watchCurrentGroup(),
+                          builder: (context, groupSnap) {
+                            final group = groupSnap.data;
+                            final isAdmin =
+                                group == null ||
+                                group.adminDeviceId.isEmpty ||
+                                group.adminDeviceId ==
+                                    FirebaseService.currentDeviceId;
+
+                            return GlassCard(
+                              borderColor: AppColors.cyan.withValues(
+                                alpha: 0.5,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Row(
+                                    children: [
+                                      Icon(
+                                        Icons.verified_user_rounded,
+                                        color: AppColors.cyan,
+                                        size: 20,
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'UNCLAIMED PLAYER PROFILE',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          letterSpacing: 1.6,
+                                          fontWeight: FontWeight.w900,
+                                          color: AppColors.cyan,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Is this you? Enter the 6-character Claim Code from your Group Admin to link this profile & stats to your phone.',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.75,
+                                      ),
+                                    ),
+                                  ),
+                                  if (isAdmin &&
+                                      player.claimCode.isNotEmpty) ...[
+                                    const SizedBox(height: 10),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.gold.withValues(
+                                          alpha: 0.14,
+                                        ),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: AppColors.gold.withValues(
+                                            alpha: 0.4,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Text(
+                                            'Admin Claim Code: ${player.claimCode}',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                              color: AppColors.gold,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                          GestureDetector(
+                                            onTap: () {
+                                              Clipboard.setData(
+                                                ClipboardData(
+                                                  text: player.claimCode,
+                                                ),
+                                              );
+                                              ScaffoldMessenger.of(
+                                                context,
+                                              ).showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                    'Copied claim code: ${player.claimCode}',
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                            child: const Icon(
+                                              Icons.copy_rounded,
+                                              size: 18,
+                                              color: AppColors.gold,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 12),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: ElevatedButton.icon(
+                                      onPressed: () {
+                                        final codeController =
+                                            TextEditingController();
+                                        showDialog(
+                                          context: context,
+                                          builder: (ctx) => AlertDialog(
+                                            backgroundColor: AppColors.bgMid,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                            ),
+                                            title: Text('Claim ${player.name}'),
+                                            content: TextField(
+                                              controller: codeController,
+                                              textCapitalization:
+                                                  TextCapitalization.characters,
+                                              decoration: const InputDecoration(
+                                                labelText:
+                                                    '6-Character Claim Code',
+                                              ),
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.of(ctx).pop(),
+                                                child: const Text('Cancel'),
+                                              ),
+                                              ElevatedButton(
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor:
+                                                      AppColors.cyan,
+                                                  foregroundColor: Colors.black,
+                                                ),
+                                                onPressed: () async {
+                                                  final ok =
+                                                      await FirebaseService()
+                                                          .claimPlayerProfile(
+                                                            playerId: player.id,
+                                                            enteredCode:
+                                                                codeController
+                                                                    .text,
+                                                          );
+                                                  if (!ctx.mounted) {
+                                                    return;
+                                                  }
+                                                  Navigator.of(ctx).pop();
+                                                  if (context.mounted) {
+                                                    ScaffoldMessenger.of(
+                                                      context,
+                                                    ).showSnackBar(
+                                                      SnackBar(
+                                                        content: Text(
+                                                          ok
+                                                              ? 'Profile claimed! Your Academy & group stats are now synced.'
+                                                              : 'Invalid Claim Code — ask your Group Admin to check it.',
+                                                        ),
+                                                      ),
+                                                    );
+                                                    if (ok) {
+                                                      Navigator.of(context)
+                                                          .pop();
+                                                    }
+                                                  }
+                                                },
+                                                child: const Text(
+                                                  'Claim Profile',
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.person_pin_rounded,
+                                      ),
+                                      label: const Text(
+                                        'Claim This Profile',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColors.cyan,
+                                        foregroundColor: Colors.black,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                      ],
 
                       // Checkouts & Scoring Grid
                       _SectionTitle(

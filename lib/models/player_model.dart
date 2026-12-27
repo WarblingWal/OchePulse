@@ -1,6 +1,7 @@
 class PlayerModel {
   final String id;
   final String ownerDeviceId; // Links to personal user across multiple groups
+  final String claimCode; // 6-char code to claim an unclaimed profile
   final String name;
   final String tagline;
   final String photoUrl;
@@ -45,6 +46,7 @@ class PlayerModel {
   const PlayerModel({
     required this.id,
     this.ownerDeviceId = '',
+    this.claimCode = '',
     required this.name,
     this.tagline = 'Ready for the oche!',
     this.photoUrl = '',
@@ -99,6 +101,7 @@ class PlayerModel {
     return {
       'id': id,
       'ownerDeviceId': ownerDeviceId,
+      'claimCode': claimCode,
       'name': name,
       'tagline': tagline,
       'photoUrl': photoUrl,
@@ -136,6 +139,7 @@ class PlayerModel {
     return PlayerModel(
       id: docId,
       ownerDeviceId: map['ownerDeviceId'] ?? '',
+      claimCode: map['claimCode'] ?? '',
       name: map['name'] ?? 'Player',
       tagline: map['tagline'] ?? 'Ready for the oche!',
       photoUrl: map['photoUrl'] ?? '',

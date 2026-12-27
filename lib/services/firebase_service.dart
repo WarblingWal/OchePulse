@@ -15,18 +15,16 @@ class FirebaseService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final FirebaseStorage _storage = FirebaseStorage.instance;
 
-  static const String defaultLeagueId = 'family_league_main';
-
-  /// Live active group ID notifier so every screen updates immediately on switch
+  /// Live active group ID notifier (empty string until user creates/joins a group)
   static final ValueNotifier<String> activeGroupIdNotifier =
-      ValueNotifier<String>(defaultLeagueId);
+      ValueNotifier<String>('');
 
   static String _cachedDeviceId = '';
 
   static String get currentDeviceId => _cachedDeviceId;
   static String get activeGroupId => activeGroupIdNotifier.value;
 
-  /// Initialize local device user ID and restore last active group
+  /// Initialize local device user ID and restore last active group (if any)
   static Future<void> initLocalSession() async {
     final prefs = await SharedPreferences.getInstance();
     var devId = prefs.getString('ochepulse_device_id');
@@ -59,7 +57,7 @@ class FirebaseService {
       .doc(_cachedDeviceId.isEmpty ? 'guest' : _cachedDeviceId);
 
   DocumentReference<Map<String, dynamic>> get _leagueDoc =>
-      _groupsRef.doc(activeGroupId);
+      _groupsRef.doc(activeGroupId.isEmpty ? '_none_' : activeGroupId);
 
   CollectionReference<Map<String, dynamic>> get _playersRef =>
       _leagueDoc.collection('players');
@@ -70,14 +68,17 @@ class FirebaseService {
   CollectionReference<Map<String, dynamic>> get _competitionsRef =>
       _leagueDoc.collection('competitions');
 
-  /// Generate a clean 6-character join code (e.g. BULL26)
-  String _generateJoinCode() {
+  /// Generate a clean alphanumeric code (default 6 characters, e.g. BULL26)
+  String _generateCode([int length = 6]) {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     final rand = Random();
-    return List.generate(6, (_) => chars[rand.nextInt(chars.length)]).join();
+    return List.generate(
+      length,
+      (_) => chars[rand.nextInt(chars.length)],
+    ).join();
   }
 
-  /// Watch all groups this device belongs to (plus the default family group if present)
+  /// Watch all groups this device belongs to
   Stream<List<GroupModel>> watchMyGroups() {
     return _groupsRef.snapshots().map((snapshot) {
       final groups = <GroupModel>[];
@@ -85,8 +86,7 @@ class FirebaseService {
         final g = GroupModel.fromMap(doc.data(), doc.id);
         final isMember =
             g.memberDeviceIds.contains(_cachedDeviceId) ||
-            g.adminDeviceId == _cachedDeviceId ||
-            doc.id == defaultLeagueId;
+            g.adminDeviceId == _cachedDeviceId;
         if (isMember) {
           groups.add(g);
         }
@@ -98,16 +98,12 @@ class FirebaseService {
 
   /// Watch the currently selected group document (to check Admin status & join code)
   Stream<GroupModel?> watchCurrentGroup() {
+    if (activeGroupId.isEmpty) {
+      return Stream.value(null);
+    }
     return _leagueDoc.snapshots().map((doc) {
       if (!doc.exists || doc.data() == null) {
-        return GroupModel(
-          id: activeGroupId,
-          name: 'Family Darts',
-          joinCode: 'FAMILY',
-          adminDeviceId: _cachedDeviceId,
-          memberDeviceIds: [_cachedDeviceId],
-          createdAt: DateTime.now(),
-        );
+        return null;
       }
       return GroupModel.fromMap(doc.data()!, doc.id);
     });
@@ -116,7 +112,7 @@ class FirebaseService {
   /// Create a brand-new group with a 6-character join code & make creator the Admin
   Future<GroupModel> createGroup(String name) async {
     final docRef = _groupsRef.doc();
-    final code = _generateJoinCode();
+    final code = _generateCode();
     final group = GroupModel(
       id: docRef.id,
       name: name.trim().isEmpty ? 'New Darts Group' : name.trim(),
@@ -161,6 +157,143 @@ class FirebaseService {
   /// Admin-only: delete a player from the active group
   Future<void> deletePlayer(String playerId) async {
     await _playersRef.doc(playerId).delete();
+  }
+
+  /// Admin-only: delete a mistaken competition
+  Future<void> deleteCompetition(String competitionId) async {
+    await _competitionsRef.doc(competitionId).delete();
+  }
+
+  /// Admin-only: delete a mistaken match result
+  Future<void> deleteMatch(String matchId) async {
+    await _matchesRef.doc(matchId).delete();
+  }
+
+  /// Get or generate this device's personal recovery passcode (e.g. OCH-94K2)
+  Future<String> getOrCreatePersonalRecoveryCode() async {
+    final snap = await _userGlobalProfileRef.get();
+    final existing = snap.data()?['recoveryCode'] as String? ?? '';
+    if (existing.isNotEmpty) {
+      return existing;
+    }
+    final newCode = 'OCH-${_generateCode(4)}';
+    await _userGlobalProfileRef.set({
+      'recoveryCode': newCode,
+    }, SetOptions(merge: true));
+    return newCode;
+  }
+
+  /// Restore a player's device identity, groups & Academy stats on a new phone
+  Future<bool> restoreProfileByCode(String rawCode) async {
+    final code = rawCode.trim().toUpperCase();
+    if (code.isEmpty) {
+      return false;
+    }
+
+    final userQuery = await _db
+        .collection('global_users')
+        .where('recoveryCode', isEqualTo: code)
+        .limit(1)
+        .get();
+
+    String targetDeviceId = '';
+    if (userQuery.docs.isNotEmpty) {
+      targetDeviceId = userQuery.docs.first.id;
+    } else {
+      final playerQuery = await _db
+          .collectionGroup('players')
+          .where('claimCode', isEqualTo: code)
+          .limit(1)
+          .get();
+      if (playerQuery.docs.isNotEmpty) {
+        targetDeviceId =
+            playerQuery.docs.first.data()['ownerDeviceId'] as String? ?? '';
+      }
+    }
+
+    if (targetDeviceId.isEmpty) {
+      return false;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('ochepulse_device_id', targetDeviceId);
+    _cachedDeviceId = targetDeviceId;
+
+    final allLeagues = await _groupsRef.get();
+    for (final doc in allLeagues.docs) {
+      final g = GroupModel.fromMap(doc.data(), doc.id);
+      if (g.memberDeviceIds.contains(targetDeviceId) ||
+          g.adminDeviceId == targetDeviceId) {
+        await switchActiveGroup(doc.id);
+        return true;
+      }
+    }
+    return true;
+  }
+
+  /// Claim an unclaimed player profile using its 6-character claimCode (Option B)
+  Future<bool> claimPlayerProfile({
+    required String playerId,
+    required String enteredCode,
+  }) async {
+    final cleanCode = enteredCode.trim().toUpperCase();
+    if (cleanCode.isEmpty || _cachedDeviceId.isEmpty) {
+      return false;
+    }
+
+    final playerRef = _playersRef.doc(playerId);
+    final snap = await playerRef.get();
+    if (!snap.exists || snap.data() == null) {
+      return false;
+    }
+
+    final data = snap.data()!;
+    final storedCode = (data['claimCode'] as String? ?? '').toUpperCase();
+    final existingOwner = data['ownerDeviceId'] as String? ?? '';
+
+    if (existingOwner.isNotEmpty || storedCode != cleanCode) {
+      return false;
+    }
+
+    await getOrCreatePersonalRecoveryCode();
+
+    final globalSnap = await _userGlobalProfileRef.get();
+    final globalPBs = Map<String, int>.from(
+      globalSnap.data()?['academyPBs'] ?? {},
+    );
+    final globalBadges = Set<String>.from(globalSnap.data()?['badges'] ?? []);
+
+    final playerPBs = Map<String, int>.from(data['academyPBs'] ?? {});
+    final playerBadges = Set<String>.from(data['badges'] ?? []);
+
+    final mergedPBs = <String, int>{...playerPBs};
+    globalPBs.forEach((taskId, darts) {
+      final prev = mergedPBs[taskId] ?? 0;
+      if (prev == 0 || (darts > 0 && darts < prev)) {
+        mergedPBs[taskId] = darts;
+      }
+    });
+    final mergedBadges = {...playerBadges, ...globalBadges}.toList();
+
+    await playerRef.update({
+      'ownerDeviceId': _cachedDeviceId,
+      'academyPBs': mergedPBs,
+      'badges': mergedBadges,
+    });
+
+    await _userGlobalProfileRef.set({
+      'academyPBs': mergedPBs,
+      'badges': mergedBadges,
+    }, SetOptions(merge: true));
+
+    return true;
+  }
+
+  /// Admin-only: regenerate a player's 6-character claimCode
+  Future<String> regeneratePlayerClaimCode(String playerId) async {
+    final newCode = _generateCode();
+    await _playersRef.doc(playerId).update({'claimCode': newCode});
+    return newCode;
   }
 
   /// Real-time stream of all players in the active group
@@ -447,25 +580,6 @@ class FirebaseService {
     bool linkToMyDevice = false,
     Uint8List? imageBytes,
   }) async {
-    // Ensure group document exists with current user as admin if not created yet
-    final groupSnap = await _leagueDoc.get();
-    if (!groupSnap.exists) {
-      await _leagueDoc.set(
-        GroupModel(
-          id: activeGroupId,
-          name: activeGroupId == defaultLeagueId
-              ? 'Family Darts'
-              : 'Darts Group',
-          joinCode: activeGroupId == defaultLeagueId
-              ? 'FAMILY'
-              : _generateJoinCode(),
-          adminDeviceId: _cachedDeviceId,
-          memberDeviceIds: [_cachedDeviceId],
-          createdAt: DateTime.now(),
-        ).toMap(),
-      );
-    }
-
     final docRef = _playersRef.doc();
     String photoUrl = '';
 
@@ -477,6 +591,7 @@ class FirebaseService {
     Map<String, int> inheritedPBs = {};
     List<String> inheritedBadges = [];
     if (linkToMyDevice && _cachedDeviceId.isNotEmpty) {
+      await getOrCreatePersonalRecoveryCode();
       final globalSnap = await _userGlobalProfileRef.get();
       if (globalSnap.exists && globalSnap.data() != null) {
         inheritedPBs = Map<String, int>.from(
@@ -486,6 +601,7 @@ class FirebaseService {
       }
     }
 
+    final claimCode = _generateCode();
     final player = PlayerModel(
       id: docRef.id,
       ownerDeviceId: linkToMyDevice ? _cachedDeviceId : '',
@@ -497,7 +613,8 @@ class FirebaseService {
       badges: inheritedBadges,
     );
 
-    await docRef.set(player.toMap());
+    final playerMap = player.toMap()..['claimCode'] = claimCode;
+    await docRef.set(playerMap);
     return player;
   }
 
@@ -580,6 +697,8 @@ class FirebaseService {
       winnerId: match.winnerId,
     );
 
+    final isCompetitive = match.competitionId.isNotEmpty;
+
     await _db.runTransaction((tx) async {
       final p1Ref = _playersRef.doc(match.player1Id);
       final p2Ref = _playersRef.doc(match.player2Id);
@@ -589,9 +708,11 @@ class FirebaseService {
       tx.set(matchDoc, savedMatch.toMap());
 
       if (p1Snap.exists) {
-        final p1 = PlayerModel.fromMap(p1Snap.data()!, p1Snap.id);
+        final p1Data = p1Snap.data()!;
+        final p1 = PlayerModel.fromMap(p1Data, p1Snap.id);
         final updatedP1 = _applyMatchToPlayer(
           player: p1,
+          isCompetitive: isCompetitive,
           wonMatch: match.winnerId == p1.id,
           legsFor: match.player1Legs,
           legsAgainst: match.player2Legs,
@@ -609,13 +730,19 @@ class FirebaseService {
           doublesHit: match.player1DoublesHit,
           bestLeg: match.player1BestLeg,
         );
-        tx.update(p1Ref, updatedP1.toMap());
+        final map1 = updatedP1.toMap();
+        if (p1Data.containsKey('claimCode')) {
+          map1['claimCode'] = p1Data['claimCode'];
+        }
+        tx.update(p1Ref, map1);
       }
 
       if (p2Snap.exists) {
-        final p2 = PlayerModel.fromMap(p2Snap.data()!, p2Snap.id);
+        final p2Data = p2Snap.data()!;
+        final p2 = PlayerModel.fromMap(p2Data, p2Snap.id);
         final updatedP2 = _applyMatchToPlayer(
           player: p2,
+          isCompetitive: isCompetitive,
           wonMatch: match.winnerId == p2.id,
           legsFor: match.player2Legs,
           legsAgainst: match.player1Legs,
@@ -633,11 +760,15 @@ class FirebaseService {
           doublesHit: match.player2DoublesHit,
           bestLeg: match.player2BestLeg,
         );
-        tx.update(p2Ref, updatedP2.toMap());
+        final map2 = updatedP2.toMap();
+        if (p2Data.containsKey('claimCode')) {
+          map2['claimCode'] = p2Data['claimCode'];
+        }
+        tx.update(p2Ref, map2);
       }
     });
 
-    if (match.competitionId.isNotEmpty) {
+    if (isCompetitive) {
       await _advanceCompetitionAfterMatch(match, fixtureId: fixtureId);
     }
   }
@@ -752,6 +883,7 @@ class FirebaseService {
 
   PlayerModel _applyMatchToPlayer({
     required PlayerModel player,
+    required bool isCompetitive,
     required bool wonMatch,
     required int legsFor,
     required int legsAgainst,
@@ -776,30 +908,35 @@ class FirebaseService {
 
     final newWinsVs = Map<String, int>.from(player.winsVsOpponent);
     final newLossesVs = Map<String, int>.from(player.lossesVsOpponent);
-    if (wonMatch) {
-      newWinsVs[opponentId] = (newWinsVs[opponentId] ?? 0) + 1;
-    } else {
-      newLossesVs[opponentId] = (newLossesVs[opponentId] ?? 0) + 1;
-    }
-
-    final int newStreak = wonMatch ? player.currentStreak + 1 : 0;
-    final int newLongestStreak = newStreak > player.longestWinStreak
-        ? newStreak
-        : player.longestWinStreak;
-
-    final int margin = (legsFor - legsAgainst).abs();
+    int newStreak = player.currentStreak;
+    int newLongestStreak = player.longestWinStreak;
     String biggestWin = player.biggestWin;
     int biggestWinMargin = player.biggestWinMargin;
-    if (wonMatch && (margin >= biggestWinMargin || biggestWin == '-')) {
-      biggestWinMargin = margin;
-      biggestWin = '$legsFor-$legsAgainst vs $opponentName';
-    }
-
     String worstLoss = player.worstLoss;
     int worstLossMargin = player.worstLossMargin;
-    if (!wonMatch && (margin >= worstLossMargin || worstLoss == '-')) {
-      worstLossMargin = margin;
-      worstLoss = '$legsFor-$legsAgainst vs $opponentName';
+
+    // Only competitive matches affect W/L records, rivalries, streaks, and worst loss
+    if (isCompetitive) {
+      if (wonMatch) {
+        newWinsVs[opponentId] = (newWinsVs[opponentId] ?? 0) + 1;
+      } else {
+        newLossesVs[opponentId] = (newLossesVs[opponentId] ?? 0) + 1;
+      }
+
+      newStreak = wonMatch ? player.currentStreak + 1 : 0;
+      if (newStreak > newLongestStreak) {
+        newLongestStreak = newStreak;
+      }
+
+      final int margin = (legsFor - legsAgainst).abs();
+      if (wonMatch && (margin >= biggestWinMargin || biggestWin == '-')) {
+        biggestWinMargin = margin;
+        biggestWin = '$legsFor-$legsAgainst vs $opponentName';
+      }
+      if (!wonMatch && (margin >= worstLossMargin || worstLoss == '-')) {
+        worstLossMargin = margin;
+        worstLoss = '$legsFor-$legsAgainst vs $opponentName';
+      }
     }
 
     int updatedBestLeg = player.bestLegDarts;
@@ -808,7 +945,7 @@ class FirebaseService {
     }
 
     final newBadges = Set<String>.from(player.badges);
-    if (wonMatch) {
+    if (isCompetitive && wonMatch) {
       newBadges.add('First Victory');
     }
     if (c180 > 0 || player.count180s > 0) {
@@ -831,10 +968,16 @@ class FirebaseService {
       tagline: player.tagline,
       photoUrl: player.photoUrl,
       colorValue: player.colorValue,
-      matchesPlayed: player.matchesPlayed + 1,
-      matchesWon: player.matchesWon + (wonMatch ? 1 : 0),
-      legsPlayed: player.legsPlayed + legsFor + legsAgainst,
-      legsWon: player.legsWon + legsFor,
+      matchesPlayed: isCompetitive
+          ? player.matchesPlayed + 1
+          : player.matchesPlayed,
+      matchesWon: (isCompetitive && wonMatch)
+          ? player.matchesWon + 1
+          : player.matchesWon,
+      legsPlayed: isCompetitive
+          ? player.legsPlayed + legsFor + legsAgainst
+          : player.legsPlayed,
+      legsWon: isCompetitive ? player.legsWon + legsFor : player.legsWon,
       totalPointsScored: player.totalPointsScored + pointsScored,
       totalDartsThrown: player.totalDartsThrown + dartsThrown,
       highestMatchAvg: matchAvg > player.highestMatchAvg

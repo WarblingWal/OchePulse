@@ -199,7 +199,7 @@ class _AcademyScreenState extends State<AcademyScreen> {
             ),
             const SizedBox(height: 12),
 
-            // 4. 30 Tasks Roadmap List
+            // 4. 30 Tasks Roadmap List (Sequential Unlocking starting at Task #1)
             Expanded(
               child: ListView.separated(
                 padding: const EdgeInsets.only(bottom: 24),
@@ -210,102 +210,138 @@ class _AcademyScreenState extends State<AcademyScreen> {
                   final pbDarts = activePlayer.academyPBs[task.id];
                   final isDone = pbDarts != null;
 
-                  return GlassCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    borderRadius: 18,
-                    borderColor: isDone
-                        ? accent.withValues(alpha: 0.5)
-                        : Colors.white12,
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => AcademyDrillScreen(
-                            player: activePlayer,
-                            task: task,
+                  final allTasks = AcademyTask.all90Tasks;
+                  final globalIdx = allTasks.indexWhere((t) => t.id == task.id);
+                  final prevTask = globalIdx > 0
+                      ? allTasks[globalIdx - 1]
+                      : null;
+                  final isUnlocked =
+                      globalIdx <= 0 ||
+                      activePlayer.academyPBs.containsKey(prevTask!.id);
+
+                  return Opacity(
+                    opacity: isUnlocked ? 1.0 : 0.52,
+                    child: GlassCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      borderRadius: 18,
+                      borderColor: isDone
+                          ? accent.withValues(alpha: 0.5)
+                          : (isUnlocked
+                                ? accent.withValues(alpha: 0.25)
+                                : Colors.white12),
+                      onTap: () {
+                        if (!isUnlocked) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Complete Task #${prevTask.number} (${prevTask.title}) first to unlock this drill!',
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => AcademyDrillScreen(
+                              player: activePlayer,
+                              task: task,
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: isDone
-                                ? accent
-                                : Colors.white.withValues(alpha: 0.08),
-                            shape: BoxShape.circle,
+                        );
+                      },
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: isDone
+                                  ? accent
+                                  : Colors.white.withValues(alpha: 0.08),
+                              shape: BoxShape.circle,
+                            ),
+                            child: isDone
+                                ? const Icon(
+                                    Icons.check_rounded,
+                                    color: Colors.black,
+                                    size: 20,
+                                  )
+                                : !isUnlocked
+                                ? const Icon(
+                                    Icons.lock_rounded,
+                                    color: Colors.white54,
+                                    size: 18,
+                                  )
+                                : Text(
+                                    '${task.number}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 13,
+                                    ),
+                                  ),
                           ),
-                          child: isDone
-                              ? const Icon(
-                                  Icons.check_rounded,
-                                  color: Colors.black,
-                                  size: 20,
-                                )
-                              : Text(
-                                  '${task.number}',
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  task.title,
                                   style: const TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15,
                                   ),
                                 ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                task.title,
+                                const SizedBox(height: 2),
+                                Text(
+                                  task.description,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.white.withValues(alpha: 0.65),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          if (isDone)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.gold.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                'PB: $pbDarts',
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 15,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.gold,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                task.description,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.white.withValues(alpha: 0.65),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        if (isDone)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
+                            )
+                          else if (!isUnlocked)
+                            const Icon(
+                              Icons.lock_outline_rounded,
+                              color: Colors.white38,
+                              size: 20,
+                            )
+                          else
+                            Icon(
+                              Icons.play_circle_outline_rounded,
+                              color: accent,
                             ),
-                            decoration: BoxDecoration(
-                              color: AppColors.gold.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              'PB: $pbDarts',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.gold,
-                              ),
-                            ),
-                          )
-                        else
-                          Icon(
-                            Icons.play_circle_outline_rounded,
-                            color: accent,
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   );
                 },
