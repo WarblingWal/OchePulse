@@ -107,6 +107,28 @@ class _MainShellScreenState extends State<MainShellScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              RichText(
+                                text: const TextSpan(
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    letterSpacing: 2.2,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                  children: [
+                                    TextSpan(
+                                      text: 'OCHE',
+                                      style: TextStyle(color: Colors.white),
+                                    ),
+                                    TextSpan(
+                                      text: 'PULSE',
+                                      style: TextStyle(
+                                        color: AppColors.neonGreen,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 6),
                               // Interactive Group / Join Code Switcher Pill
                               StreamBuilder<GroupModel?>(
                                 stream: _firebaseService.watchCurrentGroup(),
@@ -447,13 +469,24 @@ class _WelcomeOnboardingScreenState extends State<_WelcomeOnboardingScreen> {
                     color: AppColors.neonGreen,
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'OCHEPULSE',
+                  RichText(
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 30,
-                      letterSpacing: 3,
-                      fontWeight: FontWeight.w900,
+                    text: const TextSpan(
+                      style: TextStyle(
+                        fontSize: 30,
+                        letterSpacing: 3,
+                        fontWeight: FontWeight.w900,
+                      ),
+                      children: [
+                        TextSpan(
+                          text: 'OCHE',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                        TextSpan(
+                          text: 'PULSE',
+                          style: TextStyle(color: AppColors.neonGreen),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 6),

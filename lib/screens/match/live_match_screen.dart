@@ -82,6 +82,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
   // Last throw record for Tap-to-Edit mistake protection
   _ThrowRecord? _lastThrow;
   bool _isSavingMatch = false;
+  bool _isDartByDartMode = false;
+  int _dartMultiplier = 1; // 1 = Single, 2 = Double, 3 = Treble
+  final List<({String label, int points, bool isDouble})> _visitDarts = [];
 
   int get _startingScore => int.tryParse(_gameMode) ?? 501;
 
@@ -108,6 +111,86 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
     if (_typedInput.isEmpty) return;
     setState(() {
       _typedInput = _typedInput.substring(0, _typedInput.length - 1);
+    });
+  }
+
+  int get _visitPointsSoFar =>
+      _visitDarts.fold<int>(0, (sum, d) => sum + d.points);
+
+  void _onDartThrowTap(int baseNumber) {
+    if (_visitDarts.length >= 3) return;
+
+    int mult = _dartMultiplier;
+    if (baseNumber == 0 || baseNumber == 25) {
+      mult = 1; // Miss (0) and Outer Bull (25) are single-only
+    } else if (baseNumber == 50) {
+      mult = 2; // Inner Bull (50) counts as a finishing double
+    }
+
+    final int points = baseNumber == 50 ? 50 : baseNumber * mult;
+    final bool isDouble = baseNumber == 50 || (baseNumber > 0 && mult == 2);
+    final String label = baseNumber == 0
+        ? 'MISS'
+        : baseNumber == 50
+        ? 'BULL'
+        : baseNumber == 25
+        ? '25'
+        : '${mult == 3 ? 'T' : (mult == 2 ? 'D' : '')}$baseNumber';
+
+    final currentScore = _isP1Turn ? _p1Score : _p2Score;
+    final newRemaining = currentScore - (_visitPointsSoFar + points);
+
+    // Check immediate bust on this dart
+    final bool illegalDoubleOut =
+        _doubleOut && (newRemaining == 1 || newRemaining < 0);
+    final bool illegalStraightOut = !_doubleOut && newRemaining < 0;
+    final bool missedDoubleOnZero =
+        _doubleOut && newRemaining == 0 && !isDouble;
+
+    if (illegalDoubleOut || illegalStraightOut || missedDoubleOnZero) {
+      setState(() {
+        _visitDarts.clear();
+        _dartMultiplier = 1;
+      });
+      _submitScore(isBust: true);
+      return;
+    }
+
+    // Check immediate checkout win on this dart
+    if (newRemaining == 0) {
+      final dartsThrownInVisit = _visitDarts.length + 1;
+      setState(() {
+        _visitDarts.clear();
+        _dartMultiplier = 1;
+      });
+      _showWinConfirmation(
+        checkoutValue: currentScore,
+        presetDartsUsed: dartsThrownInVisit,
+        presetWinningDouble: baseNumber == 50 ? 'Bull' : label,
+      );
+      return;
+    }
+
+    setState(() {
+      _visitDarts.add((label: label, points: points, isDouble: isDouble));
+      _dartMultiplier = 1;
+    });
+
+    // Auto-submit once 3 darts are entered
+    if (_visitDarts.length == 3) {
+      final totalVisit = _visitPointsSoFar;
+      setState(() {
+        _visitDarts.clear();
+      });
+      _submitScore(overrideValue: totalVisit);
+    }
+  }
+
+  void _onUndoDart() {
+    if (_visitDarts.isEmpty) return;
+    setState(() {
+      _visitDarts.removeLast();
+      _dartMultiplier = 1;
     });
   }
 
@@ -179,6 +262,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
       }
 
       _typedInput = '';
+      _visitDarts.clear();
+      _dartMultiplier = 1;
       _isP1Turn = !_isP1Turn;
     });
   }
@@ -307,17 +392,23 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
   }
 
   /// WIN confirmation popup with checkout double picker & Submit button
-  void _showWinConfirmation({int? checkoutValue}) {
+  void _showWinConfirmation({
+    int? checkoutValue,
+    int? presetDartsUsed,
+    String? presetWinningDouble,
+  }) {
     final activeScore = checkoutValue ?? (_isP1Turn ? _p1Score : _p2Score);
     final activeName = _isP1Turn ? widget.player1.name : widget.player2.name;
-    final defaultDouble = activeScore <= 40 && activeScore.isEven
-        ? 'D${activeScore ~/ 2}'
-        : (activeScore == 50 ? 'Bull' : 'D16');
+    final defaultDouble =
+        presetWinningDouble ??
+        (activeScore <= 40 && activeScore.isEven
+            ? 'D${activeScore ~/ 2}'
+            : (activeScore == 50 ? 'Bull' : 'D16'));
 
     String selectedDouble = DartsLogic.commonDoubles.contains(defaultDouble)
         ? defaultDouble
         : 'D16';
-    int dartsUsedOnFinish = 3;
+    int dartsUsedOnFinish = presetDartsUsed ?? 3;
 
     showModalBottomSheet(
       context: context,
@@ -760,8 +851,13 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
     final activePlayer = _isP1Turn ? widget.player1 : widget.player2;
     final activeAccent = Color(activePlayer.colorValue);
     final activeScore = _isP1Turn ? _p1Score : _p2Score;
+    final inFinishRange = activeScore <= 170;
+    final effectiveDartMode = inFinishRange && _isDartByDartMode;
+    final liveRemaining = effectiveDartMode
+        ? (activeScore - _visitPointsSoFar)
+        : activeScore;
     final activeRoute = DartsLogic.getCheckoutRoute(
-      activeScore,
+      liveRemaining,
       doubleOut: _doubleOut,
     );
     final canWinNow = DartsLogic.canCheckout(
@@ -858,9 +954,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                               ],
                             ),
                             Text(
-                              '$activeScore',
+                              '$liveRemaining',
                               style: const TextStyle(
-                                fontSize: 64,
+                                fontSize: 60,
                                 height: 1.05,
                                 fontWeight: FontWeight.w900,
                               ),
@@ -885,6 +981,34 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                                   ),
                                 ),
                               ),
+                            if (inFinishRange) ...[
+                              const SizedBox(height: 8),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _ModeChip(
+                                    label: 'Visit Total',
+                                    selected: !_isDartByDartMode,
+                                    accent: activeAccent,
+                                    onTap: () => setState(() {
+                                      _isDartByDartMode = false;
+                                      _visitDarts.clear();
+                                      _dartMultiplier = 1;
+                                    }),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _ModeChip(
+                                    label: 'Dart-by-Dart',
+                                    selected: _isDartByDartMode,
+                                    accent: activeAccent,
+                                    onTap: () => setState(() {
+                                      _isDartByDartMode = true;
+                                      _typedInput = '';
+                                    }),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -928,6 +1052,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                             child: Container(
                               height: 48,
                               alignment: Alignment.center,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
                               decoration: BoxDecoration(
                                 color: Colors.black.withValues(alpha: 0.35),
                                 borderRadius: BorderRadius.circular(14),
@@ -935,18 +1062,55 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                                   color: activeAccent.withValues(alpha: 0.5),
                                 ),
                               ),
-                              child: Text(
-                                _typedInput.isEmpty
-                                    ? 'Enter 3-dart total'
-                                    : _typedInput,
-                                style: TextStyle(
-                                  fontSize: _typedInput.isEmpty ? 14 : 24,
-                                  fontWeight: FontWeight.w800,
-                                  color: _typedInput.isEmpty
-                                      ? Colors.white38
-                                      : Colors.white,
-                                ),
-                              ),
+                              child: effectiveDartMode
+                                  ? Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceEvenly,
+                                      children: [
+                                        for (int i = 0; i < 3; i++)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: i < _visitDarts.length
+                                                  ? activeAccent.withValues(
+                                                      alpha: 0.25,
+                                                    )
+                                                  : Colors.white.withValues(
+                                                      alpha: 0.06,
+                                                    ),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              i < _visitDarts.length
+                                                  ? _visitDarts[i].label
+                                                  : 'D${i + 1}',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w900,
+                                                color: i < _visitDarts.length
+                                                    ? activeAccent
+                                                    : Colors.white38,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    )
+                                  : Text(
+                                      _typedInput.isEmpty
+                                          ? 'Enter 3-dart total'
+                                          : _typedInput,
+                                      style: TextStyle(
+                                        fontSize: _typedInput.isEmpty ? 14 : 24,
+                                        fontWeight: FontWeight.w800,
+                                        color: _typedInput.isEmpty
+                                            ? Colors.white38
+                                            : Colors.white,
+                                      ),
+                                    ),
                             ),
                           ),
                           if (canWinNow)
@@ -979,54 +1143,68 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                       ),
                       const SizedBox(height: 8),
 
-                      // 4. Compact Number Keypad (1-9, Back, 0, Submit)
+                      // 4. Compact Number Keypad OR Dart-by-Dart Board Keypad
                       Expanded(
-                        child: Column(
-                          children: [
-                            _buildKeypadRow(['1', '2', '3'], activeAccent),
-                            const SizedBox(height: 6),
-                            _buildKeypadRow(['4', '5', '6'], activeAccent),
-                            const SizedBox(height: 6),
-                            _buildKeypadRow(['7', '8', '9'], activeAccent),
-                            const SizedBox(height: 6),
-                            Expanded(
-                              child: Row(
+                        child: effectiveDartMode
+                            ? _buildDartByDartKeypad(activeAccent)
+                            : Column(
                                 children: [
+                                  _buildKeypadRow([
+                                    '1',
+                                    '2',
+                                    '3',
+                                  ], activeAccent),
+                                  const SizedBox(height: 6),
+                                  _buildKeypadRow([
+                                    '4',
+                                    '5',
+                                    '6',
+                                  ], activeAccent),
+                                  const SizedBox(height: 6),
+                                  _buildKeypadRow([
+                                    '7',
+                                    '8',
+                                    '9',
+                                  ], activeAccent),
+                                  const SizedBox(height: 6),
                                   Expanded(
-                                    child: _KeypadButton(
-                                      label: '⌫',
-                                      color: Colors.white12,
-                                      onTap: _onBackspace,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: _KeypadButton(
-                                      label: '0',
-                                      color: Colors.white.withValues(
-                                        alpha: 0.08,
-                                      ),
-                                      onTap: () => _onDigitTap('0'),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: _KeypadButton(
-                                      label: 'SUBMIT',
-                                      color: activeAccent,
-                                      textColor: Colors.black,
-                                      onTap: () {
-                                        if (_typedInput.isNotEmpty) {
-                                          _submitScore();
-                                        }
-                                      },
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: _KeypadButton(
+                                            label: '⌫',
+                                            color: Colors.white12,
+                                            onTap: _onBackspace,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: _KeypadButton(
+                                            label: '0',
+                                            color: Colors.white.withValues(
+                                              alpha: 0.08,
+                                            ),
+                                            onTap: () => _onDigitTap('0'),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: _KeypadButton(
+                                            label: 'SUBMIT',
+                                            color: activeAccent,
+                                            textColor: Colors.black,
+                                            onTap: () {
+                                              if (_typedInput.isNotEmpty) {
+                                                _submitScore();
+                                              }
+                                            },
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
-                          ],
-                        ),
                       ),
                       const SizedBox(height: 10),
 
@@ -1085,6 +1263,229 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
             ),
           );
         }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildDartByDartKeypad(Color accent) {
+    final rows = <List<int>>[
+      [1, 2, 3, 4, 5],
+      [6, 7, 8, 9, 10],
+      [11, 12, 13, 14, 15],
+      [16, 17, 18, 19, 20],
+    ];
+
+    return Column(
+      children: [
+        // Multiplier bar: SINGLE / DOUBLE / TREBLE
+        Row(
+          children: [
+            _MultiplierTab(
+              label: 'SINGLE',
+              selected: _dartMultiplier == 1,
+              color: accent,
+              onTap: () => setState(() => _dartMultiplier = 1),
+            ),
+            const SizedBox(width: 6),
+            _MultiplierTab(
+              label: 'DOUBLE',
+              selected: _dartMultiplier == 2,
+              color: AppColors.cyan,
+              onTap: () => setState(() => _dartMultiplier = 2),
+            ),
+            const SizedBox(width: 6),
+            _MultiplierTab(
+              label: 'TREBLE',
+              selected: _dartMultiplier == 3,
+              color: AppColors.gold,
+              onTap: () => setState(() => _dartMultiplier = 3),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+
+        // 1 - 20 Number Grid
+        for (final row in rows) ...[
+          Expanded(
+            child: Row(
+              children: row.map((n) {
+                final prefix = _dartMultiplier == 3
+                    ? 'T'
+                    : (_dartMultiplier == 2 ? 'D' : '');
+                return Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: n == row.last ? 0 : 5),
+                    child: _DartPadButton(
+                      label: '$prefix$n',
+                      color: _dartMultiplier == 3
+                          ? AppColors.gold.withValues(alpha: 0.16)
+                          : (_dartMultiplier == 2
+                                ? AppColors.cyan.withValues(alpha: 0.16)
+                                : Colors.white.withValues(alpha: 0.08)),
+                      onTap: () => _onDartThrowTap(n),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 5),
+        ],
+
+        // Bottom Specials Row: 25, BULL, MISS, UNDO
+        Expanded(
+          child: Row(
+            children: [
+              Expanded(
+                child: _DartPadButton(
+                  label: '25',
+                  color: Colors.white.withValues(alpha: 0.12),
+                  onTap: () => _onDartThrowTap(25),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: _DartPadButton(
+                  label: 'BULL',
+                  color: AppColors.crimson.withValues(alpha: 0.25),
+                  textColor: AppColors.crimson,
+                  onTap: () => _onDartThrowTap(50),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: _DartPadButton(
+                  label: 'MISS',
+                  color: Colors.white12,
+                  textColor: Colors.white70,
+                  onTap: () => _onDartThrowTap(0),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: _DartPadButton(
+                  label: 'UNDO',
+                  color: Colors.white12,
+                  textColor: AppColors.gold,
+                  onTap: _onUndoDart,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ModeChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Color accent;
+  final VoidCallback onTap;
+
+  const _ModeChip({
+    required this.label,
+    required this.selected,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? accent : Colors.white.withValues(alpha: 0.07),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: selected ? accent : Colors.white12),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+            color: selected ? Colors.black : Colors.white70,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MultiplierTab extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _MultiplierTab({
+    required this.label,
+    required this.selected,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? color : Colors.white.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: selected ? color : Colors.white12),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w900,
+              color: selected ? Colors.black : Colors.white70,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DartPadButton extends StatelessWidget {
+  final String label;
+  final Color color;
+  final Color textColor;
+  final VoidCallback onTap;
+
+  const _DartPadButton({
+    required this.label,
+    required this.color,
+    this.textColor = Colors.white,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color,
+      borderRadius: BorderRadius.circular(11),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(11),
+        child: Center(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: textColor,
+            ),
+          ),
+        ),
       ),
     );
   }
