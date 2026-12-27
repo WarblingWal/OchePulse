@@ -5,6 +5,13 @@ import 'package:firebase_core/firebase_core.dart';
 
 import 'firebase_options.dart';
 import 'core/theme/app_theme.dart';
+import 'screens/academy/academy_screen.dart';
+import 'screens/compete/compete_screen.dart';
+import 'screens/home/home_screen.dart';
+import 'screens/home/rules_guide_screen.dart';
+import 'screens/match/match_setup_screen.dart';
+import 'screens/players/players_screen.dart';
+import 'screens/records/records_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,6 +51,14 @@ class _MainShellScreenState extends State<MainShellScreen> {
     _NavItem(icon: Icons.people_alt_rounded, label: 'Players'),
   ];
 
+  final List<Widget> _screens = const [
+    HomeScreen(),
+    CompeteScreen(),
+    AcademyScreen(),
+    RecordsScreen(),
+    PlayersScreen(),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final currentTab = _navItems[_selectedIndex];
@@ -54,7 +69,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
         child: SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 110),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -83,70 +98,67 @@ class _MainShellScreenState extends State<MainShellScreen> {
                         ),
                       ],
                     ),
-                    GlassCard(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      borderRadius: 30,
-                      borderColor: AppColors.neonGreen.withValues(alpha: 0.5),
-                      onTap: () {
-                        // Next step: Launch Play / Match Setup!
-                      },
-                      child: const Row(
-                        children: [
-                          Icon(
-                            Icons.play_arrow_rounded,
-                            color: AppColors.neonGreen,
+                    Row(
+                      children: [
+                        GlassCard(
+                          padding: const EdgeInsets.all(10),
+                          borderRadius: 30,
+                          borderColor: AppColors.cyan.withValues(alpha: 0.45),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const RulesGuideScreen(),
+                              ),
+                            );
+                          },
+                          child: const Icon(
+                            Icons.help_outline_rounded,
+                            color: AppColors.cyan,
                             size: 20,
                           ),
-                          SizedBox(width: 4),
-                          Text(
-                            'PLAY',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.2,
-                              color: AppColors.neonGreen,
-                            ),
+                        ),
+                        const SizedBox(width: 8),
+                        GlassCard(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
                           ),
-                        ],
-                      ),
+                          borderRadius: 30,
+                          borderColor: AppColors.neonGreen.withValues(
+                            alpha: 0.5,
+                          ),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const MatchSetupScreen(),
+                              ),
+                            );
+                          },
+                          child: const Row(
+                            children: [
+                              Icon(
+                                Icons.play_arrow_rounded,
+                                color: AppColors.neonGreen,
+                                size: 20,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'PLAY',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.2,
+                                  color: AppColors.neonGreen,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 24),
-                Expanded(
-                  child: GlassCard(
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            currentTab.icon,
-                            size: 54,
-                            color: AppColors.neonGreen,
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            '${currentTab.label} Hub Ready',
-                            style: const TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Firebase connected & glass theme active.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.65),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                const SizedBox(height: 18),
+                Expanded(child: _screens[_selectedIndex]),
               ],
             ),
           ),
