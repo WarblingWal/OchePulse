@@ -38,6 +38,19 @@ class AppTheme {
         bodyColor: Colors.white,
         displayColor: Colors.white,
       ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: AppColors.bgMid,
+        contentTextStyle: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+          fontSize: 13.5,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: AppColors.neonGreen.withValues(alpha: 0.45)),
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
     );
   }
 }
