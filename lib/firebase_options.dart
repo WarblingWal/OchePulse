@@ -24,10 +24,9 @@ class DefaultFirebaseOptions {
     storageBucket: 'ochepulse.firebasestorage.app',
   );
 
-  // Android reads its keys directly from android/app/google-services.json
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyAOIIRxxRnvH4vzPobjmo5YbXFyHka3oQU',
-    appId: '1:110437838872:android:0000000000000000000000',
+    apiKey: 'AIzaSyC22vmb_kmIykwexUqmuWSSRXwhCuJssUU',
+    appId: '1:110437838872:android:5139d82650271b910e936d',
     messagingSenderId: '110437838872',
     projectId: 'ochepulse',
     storageBucket: 'ochepulse.firebasestorage.app',
