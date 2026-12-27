@@ -1,5 +1,6 @@
 class PlayerModel {
   final String id;
+  final String ownerDeviceId; // Links to personal user across multiple groups
   final String name;
   final String tagline;
   final String photoUrl;
@@ -24,14 +25,14 @@ class PlayerModel {
   final int bestLegDarts; // 0 means none yet
   final int checkoutAttempts;
   final int checkoutsHit;
-  final Map<String, int> doubleHits; // e.g. {'D16': 12, 'D20': 8}
+  final Map<String, int> doubleHits;
 
   // Streaks & Extremes
   final int currentStreak;
   final int longestWinStreak;
-  final String biggestWin; // e.g. '5-0 vs Sarah'
+  final String biggestWin;
   final int biggestWinMargin;
-  final String worstLoss; // e.g. '0-5 vs Dad'
+  final String worstLoss;
   final int worstLossMargin;
 
   // Rivalries & Badges
@@ -39,10 +40,11 @@ class PlayerModel {
   final Map<String, int> lossesVsOpponent;
   final List<String> badges;
   final List<String> trophies;
-  final Map<String, int> academyPBs; // taskId -> best score/darts
+  final Map<String, int> academyPBs;
 
   const PlayerModel({
     required this.id,
+    this.ownerDeviceId = '',
     required this.name,
     this.tagline = 'Ready for the oche!',
     this.photoUrl = '',
@@ -85,7 +87,9 @@ class PlayerModel {
       checkoutAttempts == 0 ? 0.0 : (checkoutsHit / checkoutAttempts) * 100;
 
   String get favouriteDouble {
-    if (doubleHits.isEmpty) return '-';
+    if (doubleHits.isEmpty) {
+      return '-';
+    }
     final sorted = doubleHits.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     return '${sorted.first.key} (${sorted.first.value})';
@@ -94,6 +98,7 @@ class PlayerModel {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      'ownerDeviceId': ownerDeviceId,
       'name': name,
       'tagline': tagline,
       'photoUrl': photoUrl,
@@ -130,6 +135,7 @@ class PlayerModel {
   factory PlayerModel.fromMap(Map<String, dynamic> map, String docId) {
     return PlayerModel(
       id: docId,
+      ownerDeviceId: map['ownerDeviceId'] ?? '',
       name: map['name'] ?? 'Player',
       tagline: map['tagline'] ?? 'Ready for the oche!',
       photoUrl: map['photoUrl'] ?? '',

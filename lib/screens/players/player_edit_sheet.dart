@@ -5,13 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../models/group_model.dart';
 import '../../models/player_model.dart';
 import '../../services/firebase_service.dart';
 
 class PlayerEditSheet extends StatefulWidget {
   final PlayerModel? existingPlayer;
+  final VoidCallback? onDeleted;
 
-  const PlayerEditSheet({super.key, this.existingPlayer});
+  const PlayerEditSheet({super.key, this.existingPlayer, this.onDeleted});
 
   @override
   State<PlayerEditSheet> createState() => _PlayerEditSheetState();
@@ -25,6 +27,7 @@ class _PlayerEditSheetState extends State<PlayerEditSheet> {
 
   late Color _selectedColor;
   Uint8List? _pickedImageBytes;
+  bool _linkToMyDevice = true;
   bool _isSaving = false;
 
   bool get _isEditing => widget.existingPlayer != null;
@@ -87,10 +90,13 @@ class _PlayerEditSheetState extends State<PlayerEditSheet> {
           name: name,
           tagline: _taglineController.text,
           colorValue: _selectedColor.toARGB32(),
+          linkToMyDevice: _linkToMyDevice,
           imageBytes: _pickedImageBytes,
         );
       }
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -98,7 +104,57 @@ class _PlayerEditSheetState extends State<PlayerEditSheet> {
         ).showSnackBar(SnackBar(content: Text('Could not save profile: $e')));
       }
     } finally {
-      if (mounted) setState(() => _isSaving = false);
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  Future<void> _confirmDeletePlayer() async {
+    final player = widget.existingPlayer;
+    if (player == null) {
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.bgMid,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('Delete ${player.name}?'),
+        content: const Text(
+          'This will permanently remove this player profile from the current group.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.crimson,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete Player'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      setState(() => _isSaving = true);
+      try {
+        await _firebaseService.deletePlayer(player.id);
+        if (mounted) {
+          Navigator.of(context).pop();
+          widget.onDeleted?.call();
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _isSaving = false);
+        }
+      }
     }
   }
 
@@ -139,7 +195,7 @@ class _PlayerEditSheetState extends State<PlayerEditSheet> {
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    _isEditing ? 'Edit Player Profile' : 'New League Player',
+                    _isEditing ? 'Edit Player Profile' : 'New Group Player',
                     style: const TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
@@ -239,7 +295,32 @@ class _PlayerEditSheetState extends State<PlayerEditSheet> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 18),
+
+                  // Link to Personal Academy & Badges Toggle (when creating)
+                  if (!_isEditing) ...[
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      activeThumbColor: _selectedColor,
+                      title: const Text(
+                        'This is my personal profile',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Syncs your 90-Task Academy PBs & Badges across all your groups',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Colors.white.withValues(alpha: 0.65),
+                        ),
+                      ),
+                      value: _linkToMyDevice,
+                      onChanged: (v) => setState(() => _linkToMyDevice = v),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
 
                   // Signature Colour Picker
                   Align(
@@ -319,7 +400,7 @@ class _PlayerEditSheetState extends State<PlayerEditSheet> {
                               ),
                             )
                           : Text(
-                              _isEditing ? 'Save Changes' : 'Join League',
+                              _isEditing ? 'Save Changes' : 'Add to Group',
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
@@ -327,6 +408,48 @@ class _PlayerEditSheetState extends State<PlayerEditSheet> {
                             ),
                     ),
                   ),
+
+                  // Admin-Only Delete Player Button
+                  if (_isEditing)
+                    StreamBuilder<GroupModel?>(
+                      stream: _firebaseService.watchCurrentGroup(),
+                      builder: (context, snapshot) {
+                        final group = snapshot.data;
+                        final isAdmin =
+                            group == null ||
+                            group.adminDeviceId.isEmpty ||
+                            group.adminDeviceId ==
+                                FirebaseService.currentDeviceId;
+
+                        if (!isAdmin) {
+                          return const SizedBox.shrink();
+                        }
+
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: TextButton.icon(
+                              onPressed: _isSaving
+                                  ? null
+                                  : _confirmDeletePlayer,
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                color: AppColors.crimson,
+                                size: 20,
+                              ),
+                              label: const Text(
+                                'Delete Player (Admin Only)',
+                                style: TextStyle(
+                                  color: AppColors.crimson,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                 ],
               ),
             ),

@@ -82,8 +82,14 @@ class PlayerDetailScreen extends StatelessWidget {
                           context: context,
                           isScrollControlled: true,
                           backgroundColor: Colors.transparent,
-                          builder: (_) =>
-                              PlayerEditSheet(existingPlayer: player),
+                          builder: (_) => PlayerEditSheet(
+                            existingPlayer: player,
+                            onDeleted: () {
+                              if (context.mounted) {
+                                Navigator.of(context).pop();
+                              }
+                            },
+                          ),
                         );
                       },
                       child: Row(

@@ -1,10 +1,13 @@
-import 'dart:typed_data';
+import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/academy_task_model.dart';
 import '../models/competition_model.dart';
+import '../models/group_model.dart';
 import '../models/match_model.dart';
 import '../models/player_model.dart';
 
@@ -14,8 +17,49 @@ class FirebaseService {
 
   static const String defaultLeagueId = 'family_league_main';
 
+  /// Live active group ID notifier so every screen updates immediately on switch
+  static final ValueNotifier<String> activeGroupIdNotifier =
+      ValueNotifier<String>(defaultLeagueId);
+
+  static String _cachedDeviceId = '';
+
+  static String get currentDeviceId => _cachedDeviceId;
+  static String get activeGroupId => activeGroupIdNotifier.value;
+
+  /// Initialize local device user ID and restore last active group
+  static Future<void> initLocalSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    var devId = prefs.getString('ochepulse_device_id');
+    if (devId == null || devId.isEmpty) {
+      final rand = Random();
+      devId =
+          'user_${DateTime.now().millisecondsSinceEpoch}_${rand.nextInt(99999)}';
+      await prefs.setString('ochepulse_device_id', devId);
+    }
+    _cachedDeviceId = devId;
+
+    final savedGroup = prefs.getString('ochepulse_active_group');
+    if (savedGroup != null && savedGroup.isNotEmpty) {
+      activeGroupIdNotifier.value = savedGroup;
+    }
+  }
+
+  /// Switch active group and persist choice locally
+  static Future<void> switchActiveGroup(String groupId) async {
+    activeGroupIdNotifier.value = groupId;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('ochepulse_active_group', groupId);
+  }
+
+  CollectionReference<Map<String, dynamic>> get _groupsRef =>
+      _db.collection('leagues');
+
+  DocumentReference<Map<String, dynamic>> get _userGlobalProfileRef => _db
+      .collection('global_users')
+      .doc(_cachedDeviceId.isEmpty ? 'guest' : _cachedDeviceId);
+
   DocumentReference<Map<String, dynamic>> get _leagueDoc =>
-      _db.collection('leagues').doc(defaultLeagueId);
+      _groupsRef.doc(activeGroupId);
 
   CollectionReference<Map<String, dynamic>> get _playersRef =>
       _leagueDoc.collection('players');
@@ -26,7 +70,100 @@ class FirebaseService {
   CollectionReference<Map<String, dynamic>> get _competitionsRef =>
       _leagueDoc.collection('competitions');
 
-  /// Real-time stream of all players in the league
+  /// Generate a clean 6-character join code (e.g. BULL26)
+  String _generateJoinCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final rand = Random();
+    return List.generate(6, (_) => chars[rand.nextInt(chars.length)]).join();
+  }
+
+  /// Watch all groups this device belongs to (plus the default family group if present)
+  Stream<List<GroupModel>> watchMyGroups() {
+    return _groupsRef.snapshots().map((snapshot) {
+      final groups = <GroupModel>[];
+      for (final doc in snapshot.docs) {
+        final g = GroupModel.fromMap(doc.data(), doc.id);
+        final isMember =
+            g.memberDeviceIds.contains(_cachedDeviceId) ||
+            g.adminDeviceId == _cachedDeviceId ||
+            doc.id == defaultLeagueId;
+        if (isMember) {
+          groups.add(g);
+        }
+      }
+      groups.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return groups;
+    });
+  }
+
+  /// Watch the currently selected group document (to check Admin status & join code)
+  Stream<GroupModel?> watchCurrentGroup() {
+    return _leagueDoc.snapshots().map((doc) {
+      if (!doc.exists || doc.data() == null) {
+        return GroupModel(
+          id: activeGroupId,
+          name: 'Family Darts',
+          joinCode: 'FAMILY',
+          adminDeviceId: _cachedDeviceId,
+          memberDeviceIds: [_cachedDeviceId],
+          createdAt: DateTime.now(),
+        );
+      }
+      return GroupModel.fromMap(doc.data()!, doc.id);
+    });
+  }
+
+  /// Create a brand-new group with a 6-character join code & make creator the Admin
+  Future<GroupModel> createGroup(String name) async {
+    final docRef = _groupsRef.doc();
+    final code = _generateJoinCode();
+    final group = GroupModel(
+      id: docRef.id,
+      name: name.trim().isEmpty ? 'New Darts Group' : name.trim(),
+      joinCode: code,
+      adminDeviceId: _cachedDeviceId,
+      memberDeviceIds: [_cachedDeviceId],
+      createdAt: DateTime.now(),
+    );
+    await docRef.set(group.toMap());
+    await switchActiveGroup(docRef.id);
+    return group;
+  }
+
+  /// Join an existing group by its 6-character code
+  Future<GroupModel?> joinGroupByCode(String rawCode) async {
+    final code = rawCode.trim().toUpperCase();
+    if (code.isEmpty) {
+      return null;
+    }
+
+    final query = await _groupsRef
+        .where('joinCode', isEqualTo: code)
+        .limit(1)
+        .get();
+
+    if (query.docs.isEmpty) {
+      return null;
+    }
+
+    final doc = query.docs.first;
+    final group = GroupModel.fromMap(doc.data(), doc.id);
+    final members = Set<String>.from(group.memberDeviceIds);
+    if (_cachedDeviceId.isNotEmpty) {
+      members.add(_cachedDeviceId);
+    }
+
+    await doc.reference.update({'memberDeviceIds': members.toList()});
+    await switchActiveGroup(doc.id);
+    return group;
+  }
+
+  /// Admin-only: delete a player from the active group
+  Future<void> deletePlayer(String playerId) async {
+    await _playersRef.doc(playerId).delete();
+  }
+
+  /// Real-time stream of all players in the active group
   Stream<List<PlayerModel>> watchPlayers() {
     return _playersRef.orderBy('name').snapshots().map((snapshot) {
       return snapshot.docs
@@ -35,7 +172,7 @@ class FirebaseService {
     });
   }
 
-  /// Real-time stream of recent matches across the league
+  /// Real-time stream of recent matches in the active group
   Stream<List<MatchModel>> watchRecentMatches({int limit = 20}) {
     return _matchesRef
         .orderBy('playedAt', descending: true)
@@ -62,7 +199,7 @@ class FirebaseService {
         });
   }
 
-  /// Real-time stream of all competitions
+  /// Real-time stream of all competitions in the active group
   Stream<List<CompetitionModel>> watchCompetitions() {
     return _competitionsRef
         .orderBy('createdAt', descending: true)
@@ -74,7 +211,7 @@ class FirebaseService {
         });
   }
 
-  /// Save an Academy task completion (updates PB if fewer darts & unlocks tier badges)
+  /// Save an Academy task completion & sync personal Academy PBs across all groups
   Future<void> recordAcademyCompletion({
     required String playerId,
     required AcademyTask task,
@@ -128,6 +265,28 @@ class FirebaseService {
       'academyPBs': newPBs,
       'badges': newBadges.toList(),
     });
+
+    // Sync personal Academy progress & badges across any other group where this user has a profile
+    if (player.ownerDeviceId.isNotEmpty) {
+      await _db.collection('global_users').doc(player.ownerDeviceId).set({
+        'academyPBs': newPBs,
+        'badges': newBadges.toList(),
+      }, SetOptions(merge: true));
+
+      final otherProfiles = await _db
+          .collectionGroup('players')
+          .where('ownerDeviceId', isEqualTo: player.ownerDeviceId)
+          .get();
+
+      for (final otherDoc in otherProfiles.docs) {
+        if (otherDoc.reference.path != playerRef.path) {
+          await otherDoc.reference.update({
+            'academyPBs': newPBs,
+            'badges': newBadges.toList(),
+          });
+        }
+      }
+    }
   }
 
   /// Create a new competition and generate its initial fixtures
@@ -231,7 +390,6 @@ class FirebaseService {
       return list;
     }
 
-    // Round Robin (1x) or League (2x double round-robin)
     final rounds = format == 'League' ? 2 : 1;
     for (int r = 1; r <= rounds; r++) {
       for (int i = 0; i < players.length; i++) {
@@ -281,13 +439,33 @@ class FirebaseService {
     }
   }
 
-  /// Create a brand-new player profile
+  /// Create a brand-new player profile (optionally linked to this device's global Academy stats)
   Future<PlayerModel> createPlayer({
     required String name,
     required String tagline,
     required int colorValue,
+    bool linkToMyDevice = false,
     Uint8List? imageBytes,
   }) async {
+    // Ensure group document exists with current user as admin if not created yet
+    final groupSnap = await _leagueDoc.get();
+    if (!groupSnap.exists) {
+      await _leagueDoc.set(
+        GroupModel(
+          id: activeGroupId,
+          name: activeGroupId == defaultLeagueId
+              ? 'Family Darts'
+              : 'Darts Group',
+          joinCode: activeGroupId == defaultLeagueId
+              ? 'FAMILY'
+              : _generateJoinCode(),
+          adminDeviceId: _cachedDeviceId,
+          memberDeviceIds: [_cachedDeviceId],
+          createdAt: DateTime.now(),
+        ).toMap(),
+      );
+    }
+
     final docRef = _playersRef.doc();
     String photoUrl = '';
 
@@ -295,12 +473,28 @@ class FirebaseService {
       photoUrl = await uploadPlayerPhoto(docRef.id, imageBytes);
     }
 
+    // Pull existing global Academy PBs & badges if linking to this user's personal profile
+    Map<String, int> inheritedPBs = {};
+    List<String> inheritedBadges = [];
+    if (linkToMyDevice && _cachedDeviceId.isNotEmpty) {
+      final globalSnap = await _userGlobalProfileRef.get();
+      if (globalSnap.exists && globalSnap.data() != null) {
+        inheritedPBs = Map<String, int>.from(
+          globalSnap.data()!['academyPBs'] ?? {},
+        );
+        inheritedBadges = List<String>.from(globalSnap.data()!['badges'] ?? []);
+      }
+    }
+
     final player = PlayerModel(
       id: docRef.id,
+      ownerDeviceId: linkToMyDevice ? _cachedDeviceId : '',
       name: name.trim(),
       tagline: tagline.trim().isEmpty ? 'Ready for the oche!' : tagline.trim(),
       photoUrl: photoUrl,
       colorValue: colorValue,
+      academyPBs: inheritedPBs,
+      badges: inheritedBadges,
     );
 
     await docRef.set(player.toMap());
@@ -334,7 +528,7 @@ class FirebaseService {
   /// Upload profile picture bytes to Firebase Storage
   Future<String> uploadPlayerPhoto(String playerId, Uint8List bytes) async {
     final ref = _storage.ref().child(
-      'leagues/$defaultLeagueId/avatars/$playerId.jpg',
+      'leagues/$activeGroupId/avatars/$playerId.jpg',
     );
     await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
     return await ref.getDownloadURL();
@@ -443,7 +637,6 @@ class FirebaseService {
       }
     });
 
-    // If part of a competition, update the fixture & auto-advance Knockout/WSO
     if (match.competitionId.isNotEmpty) {
       await _advanceCompetitionAfterMatch(match, fixtureId: fixtureId);
     }
@@ -495,7 +688,6 @@ class FirebaseService {
         ? match.player1Name
         : match.player2Name;
 
-    // Knockout: if both Semi-Finals are done, create the Final
     if (comp.format == 'Knockout') {
       final sfs = updatedFixtures
           .where((f) => f.roundLabel.startsWith('Semi-Final') && f.completed)
@@ -529,7 +721,6 @@ class FirebaseService {
         );
       }
     } else if (comp.format == 'Winner Stays On') {
-      // Queue next challenger from participants list
       final nextIndex =
           (updatedFixtures.length + 1) % comp.participantIds.length;
       final nextChallengerId = comp.participantIds[nextIndex];
@@ -635,6 +826,7 @@ class FirebaseService {
 
     return PlayerModel(
       id: player.id,
+      ownerDeviceId: player.ownerDeviceId,
       name: player.name,
       tagline: player.tagline,
       photoUrl: player.photoUrl,
