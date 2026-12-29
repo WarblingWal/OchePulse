@@ -1,11 +1,11 @@
 {
-    "name": "oche_pulse",
-    "short_name": "oche_pulse",
+    "name": "OchePulse",
+    "short_name": "OchePulse",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#07111A",
     "theme_color": "#00E676",
-    "description": "A new Flutter project.",
+    "description": "Live darts scorer, stats tracker, competitions & 90-task Darts Academy.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

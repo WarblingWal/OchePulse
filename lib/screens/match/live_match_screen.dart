@@ -845,7 +845,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: Container(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
             decoration: BoxDecoration(
               color: AppColors.bgMid.withValues(alpha: 0.94),
               borderRadius: const BorderRadius.vertical(
@@ -853,45 +853,48 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
               ),
               border: Border.all(color: Colors.white12),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Match Options',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 16),
-                ListTile(
-                  leading: const Icon(
-                    Icons.swap_horiz_rounded,
-                    color: AppColors.cyan,
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Match Options',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
-                  title: Text(
-                    'Toggle Double Out (Currently ${_doubleOut ? 'ON' : 'OFF'})',
-                  ),
-                  onTap: () {
-                    setState(() => _doubleOut = !_doubleOut);
-                    Navigator.of(ctx).pop();
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(
-                    Icons.cancel_rounded,
-                    color: AppColors.crimson,
-                  ),
-                  title: const Text(
-                    'Cancel / End Match Early',
-                    style: TextStyle(
-                      color: AppColors.crimson,
-                      fontWeight: FontWeight.w700,
+                  const SizedBox(height: 16),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.swap_horiz_rounded,
+                      color: AppColors.cyan,
                     ),
+                    title: Text(
+                      'Toggle Double Out (Currently ${_doubleOut ? 'ON' : 'OFF'})',
+                    ),
+                    onTap: () {
+                      setState(() => _doubleOut = !_doubleOut);
+                      Navigator.of(ctx).pop();
+                    },
                   ),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    Navigator.of(context).pop();
-                  },
-                ),
-              ],
+                  ListTile(
+                    leading: const Icon(
+                      Icons.cancel_rounded,
+                      color: AppColors.crimson,
+                    ),
+                    title: const Text(
+                      'Cancel / End Match Early',
+                      style: TextStyle(
+                        color: AppColors.crimson,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      Navigator.of(context).pop();
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         ),
