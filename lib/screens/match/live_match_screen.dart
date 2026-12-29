@@ -15,6 +15,8 @@ class LiveMatchScreen extends StatefulWidget {
   final String gameMode;
   final bool doubleIn;
   final bool doubleOut;
+  final int setsToWin;
+  final int legsPerSet;
   final int legsToWin;
   final String competitionId;
   final String competitionName;
@@ -26,6 +28,8 @@ class LiveMatchScreen extends StatefulWidget {
     required this.gameMode,
     required this.doubleIn,
     required this.doubleOut,
+    this.setsToWin = 1,
+    this.legsPerSet = 1,
     required this.legsToWin,
     this.competitionId = '',
     this.competitionName = 'Friendly Match',
@@ -41,10 +45,17 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
   late String _gameMode;
   late bool _doubleIn;
   late bool _doubleOut;
+  late int _setsToWin;
+  late int _legsPerSet;
   late int _legsToWin;
 
+  int _p1Sets = 0;
+  int _p2Sets = 0;
+  int _setNumber = 1;
   int _p1Legs = 0;
   int _p2Legs = 0;
+  int _p1TotalLegs = 0;
+  int _p2TotalLegs = 0;
   int _legNumber = 1;
 
   late int _p1Score;
@@ -52,6 +63,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
   int _p1LegDarts = 0;
   int _p2LegDarts = 0;
 
+  bool _p1StartedSet = true;
   bool _p1StartedLeg = true;
   bool _isP1Turn = true;
   String _typedInput = '';
@@ -94,7 +106,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
     _gameMode = widget.gameMode;
     _doubleIn = widget.doubleIn;
     _doubleOut = widget.doubleOut;
-    _legsToWin = widget.legsToWin;
+    _setsToWin = widget.setsToWin;
+    _legsPerSet = widget.setsToWin > 1 ? widget.legsPerSet : widget.legsToWin;
+    _legsToWin = _legsPerSet;
     _p1Score = _startingScore;
     _p2Score = _startingScore;
   }
@@ -593,6 +607,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
     setState(() {
       if (_isP1Turn) {
         _p1Legs++;
+        _p1TotalLegs++;
         _p1LegDarts += dartsUsed;
         _p1TotalDarts += dartsUsed;
         _p1TotalPoints += checkoutScore;
@@ -615,6 +630,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
         }
       } else {
         _p2Legs++;
+        _p2TotalLegs++;
         _p2LegDarts += dartsUsed;
         _p2TotalDarts += dartsUsed;
         _p2TotalPoints += checkoutScore;
@@ -640,13 +656,41 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
       _lastThrow = null;
     });
 
-    // Check if match is won
-    if (_p1Legs >= _legsToWin || _p2Legs >= _legsToWin) {
-      await _finishAndSaveMatch();
+    // Check if the current set has been won
+    final setWon = _p1Legs >= _legsPerSet || _p2Legs >= _legsPerSet;
+    if (setWon) {
+      setState(() {
+        if (_p1Legs >= _legsPerSet) {
+          _p1Sets++;
+        } else {
+          _p2Sets++;
+        }
+      });
+
+      // Check if the match has been won
+      if (_p1Sets >= _setsToWin || _p2Sets >= _setsToWin) {
+        await _finishAndSaveMatch();
+        return;
+      }
+
+      // Start next set & alternate set starter
+      setState(() {
+        _setNumber++;
+        _p1Legs = 0;
+        _p2Legs = 0;
+        _legNumber = 1;
+        _p1Score = _startingScore;
+        _p2Score = _startingScore;
+        _p1LegDarts = 0;
+        _p2LegDarts = 0;
+        _p1StartedSet = !_p1StartedSet;
+        _p1StartedLeg = _p1StartedSet;
+        _isP1Turn = _p1StartedLeg;
+      });
       return;
     }
 
-    // Otherwise start next leg & alternate starter
+    // Otherwise start next leg within the current set & alternate starter
     setState(() {
       _legNumber++;
       _p1Score = _startingScore;
@@ -666,7 +710,7 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
     final p2Avg = _p2TotalDarts == 0
         ? 0.0
         : (_p2TotalPoints / _p2TotalDarts) * 3;
-    final winner = _p1Legs >= _legsToWin ? widget.player1 : widget.player2;
+    final winner = _p1Sets >= _setsToWin ? widget.player1 : widget.player2;
 
     final match = MatchModel(
       id: '',
@@ -675,11 +719,14 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
       gameMode: _gameMode,
       doubleIn: _doubleIn,
       doubleOut: _doubleOut,
+      setsToWin: _setsToWin,
+      legsPerSet: _legsPerSet,
       legsToWin: _legsToWin,
       playedAt: DateTime.now(),
       player1Id: widget.player1.id,
       player1Name: widget.player1.name,
-      player1Legs: _p1Legs,
+      player1Sets: _p1Sets,
+      player1Legs: _p1TotalLegs,
       player1Avg: p1Avg,
       player1BestFinish: _p1BestFinish,
       player1Darts: _p1TotalDarts,
@@ -693,7 +740,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
       player1BestLeg: _p1BestLeg,
       player2Id: widget.player2.id,
       player2Name: widget.player2.name,
-      player2Legs: _p2Legs,
+      player2Sets: _p2Sets,
+      player2Legs: _p2TotalLegs,
       player2Avg: p2Avg,
       player2BestFinish: _p2BestFinish,
       player2Darts: _p2TotalDarts,
@@ -714,6 +762,10 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
 
     if (!mounted) return;
     setState(() => _isSavingMatch = false);
+
+    final scoreSummary = _setsToWin > 1
+        ? 'Final Score: $_p1Sets – $_p2Sets Sets ($_p1TotalLegs – $_p2TotalLegs Legs)'
+        : 'Final Score: $_p1TotalLegs – $_p2TotalLegs';
 
     await showDialog(
       context: context,
@@ -739,7 +791,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Final Score: $_p1Legs – $_p2Legs',
+              scoreSummary,
+              textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -901,7 +954,9 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                '$_gameMode • ${_doubleOut ? 'DO' : 'SO'} • Leg $_legNumber (First to $_legsToWin)',
+                                _setsToWin > 1
+                                    ? '$_gameMode • ${_doubleOut ? 'DO' : 'SO'} • Set $_setNumber/$_setsToWin • Leg $_legNumber/$_legsPerSet'
+                                    : '$_gameMode • ${_doubleOut ? 'DO' : 'SO'} • Leg $_legNumber (First to $_legsToWin)',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
@@ -1215,6 +1270,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                             child: _BottomPlayerTile(
                               player: widget.player1,
                               score: _p1Score,
+                              sets: _p1Sets,
+                              showSets: _setsToWin > 1,
                               legs: _p1Legs,
                               darts: _p1LegDarts,
                               route: p1Route,
@@ -1229,6 +1286,8 @@ class _LiveMatchScreenState extends State<LiveMatchScreen> {
                             child: _BottomPlayerTile(
                               player: widget.player2,
                               score: _p2Score,
+                              sets: _p2Sets,
+                              showSets: _setsToWin > 1,
                               legs: _p2Legs,
                               darts: _p2LegDarts,
                               route: p2Route,
@@ -1530,6 +1589,8 @@ class _KeypadButton extends StatelessWidget {
 class _BottomPlayerTile extends StatelessWidget {
   final PlayerModel player;
   final int score;
+  final int sets;
+  final bool showSets;
   final int legs;
   final int darts;
   final String? route;
@@ -1540,6 +1601,8 @@ class _BottomPlayerTile extends StatelessWidget {
   const _BottomPlayerTile({
     required this.player,
     required this.score,
+    this.sets = 0,
+    this.showSets = false,
     required this.legs,
     required this.darts,
     required this.route,
@@ -1581,7 +1644,7 @@ class _BottomPlayerTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  'Legs: $legs',
+                  showSets ? 'S:$sets  L:$legs' : 'Legs: $legs',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,

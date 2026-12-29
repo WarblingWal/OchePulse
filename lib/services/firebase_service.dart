@@ -428,11 +428,14 @@ class FirebaseService {
     required String format,
     required String gameMode,
     required bool doubleOut,
+    int setsToWin = 1,
+    int? legsPerSet,
     required int legsToWin,
     required List<PlayerModel> participants,
   }) async {
     final docRef = _competitionsRef.doc();
     final fixtures = _generateInitialFixtures(format, participants);
+    final effectiveLegsPerSet = legsPerSet ?? legsToWin;
 
     final comp = CompetitionModel(
       id: docRef.id,
@@ -440,7 +443,9 @@ class FirebaseService {
       format: format,
       gameMode: gameMode,
       doubleOut: doubleOut,
-      legsToWin: legsToWin,
+      setsToWin: setsToWin,
+      legsPerSet: effectiveLegsPerSet,
+      legsToWin: effectiveLegsPerSet,
       participantIds: participants.map((p) => p.id).toList(),
       fixtures: fixtures,
       createdAt: DateTime.now(),
@@ -664,10 +669,13 @@ class FirebaseService {
       gameMode: match.gameMode,
       doubleIn: match.doubleIn,
       doubleOut: match.doubleOut,
+      setsToWin: match.setsToWin,
+      legsPerSet: match.legsPerSet,
       legsToWin: match.legsToWin,
       playedAt: match.playedAt,
       player1Id: match.player1Id,
       player1Name: match.player1Name,
+      player1Sets: match.player1Sets,
       player1Legs: match.player1Legs,
       player1Avg: match.player1Avg,
       player1BestFinish: match.player1BestFinish,
@@ -682,6 +690,7 @@ class FirebaseService {
       player1BestLeg: match.player1BestLeg,
       player2Id: match.player2Id,
       player2Name: match.player2Name,
+      player2Sets: match.player2Sets,
       player2Legs: match.player2Legs,
       player2Avg: match.player2Avg,
       player2BestFinish: match.player2BestFinish,
@@ -808,6 +817,8 @@ class FirebaseService {
         player1Name: old.player1Name,
         player2Id: old.player2Id,
         player2Name: old.player2Name,
+        player1Sets: p1IsFirst ? match.player1Sets : match.player2Sets,
+        player2Sets: p1IsFirst ? match.player2Sets : match.player1Sets,
         player1Legs: p1IsFirst ? match.player1Legs : match.player2Legs,
         player2Legs: p1IsFirst ? match.player2Legs : match.player1Legs,
         winnerId: match.winnerId,

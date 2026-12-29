@@ -5,11 +5,14 @@ class MatchModel {
   final String gameMode; // e.g. '501', '301', '101', 'Round the Board'
   final bool doubleIn;
   final bool doubleOut;
+  final int setsToWin;
+  final int legsPerSet;
   final int legsToWin;
   final DateTime playedAt;
 
   final String player1Id;
   final String player1Name;
+  final int player1Sets;
   final int player1Legs;
   final double player1Avg;
   final int player1BestFinish;
@@ -25,6 +28,7 @@ class MatchModel {
 
   final String player2Id;
   final String player2Name;
+  final int player2Sets;
   final int player2Legs;
   final double player2Avg;
   final int player2BestFinish;
@@ -47,10 +51,13 @@ class MatchModel {
     required this.gameMode,
     this.doubleIn = false,
     this.doubleOut = true,
+    this.setsToWin = 1,
+    this.legsPerSet = 1,
     this.legsToWin = 1,
     required this.playedAt,
     required this.player1Id,
     required this.player1Name,
+    this.player1Sets = 0,
     required this.player1Legs,
     required this.player1Avg,
     this.player1BestFinish = 0,
@@ -65,6 +72,7 @@ class MatchModel {
     this.player1BestLeg = 0,
     required this.player2Id,
     required this.player2Name,
+    this.player2Sets = 0,
     required this.player2Legs,
     required this.player2Avg,
     this.player2BestFinish = 0,
@@ -88,10 +96,13 @@ class MatchModel {
       'gameMode': gameMode,
       'doubleIn': doubleIn,
       'doubleOut': doubleOut,
+      'setsToWin': setsToWin,
+      'legsPerSet': legsPerSet,
       'legsToWin': legsToWin,
       'playedAt': playedAt.millisecondsSinceEpoch,
       'player1Id': player1Id,
       'player1Name': player1Name,
+      'player1Sets': player1Sets,
       'player1Legs': player1Legs,
       'player1Avg': player1Avg,
       'player1BestFinish': player1BestFinish,
@@ -106,6 +117,7 @@ class MatchModel {
       'player1BestLeg': player1BestLeg,
       'player2Id': player2Id,
       'player2Name': player2Name,
+      'player2Sets': player2Sets,
       'player2Legs': player2Legs,
       'player2Avg': player2Avg,
       'player2BestFinish': player2BestFinish,
@@ -123,6 +135,7 @@ class MatchModel {
   }
 
   factory MatchModel.fromMap(Map<String, dynamic> map, String docId) {
+    final parsedLegsToWin = map['legsToWin'] ?? 1;
     return MatchModel(
       id: docId,
       competitionId: map['competitionId'] ?? '',
@@ -130,10 +143,13 @@ class MatchModel {
       gameMode: map['gameMode'] ?? '501',
       doubleIn: map['doubleIn'] ?? false,
       doubleOut: map['doubleOut'] ?? true,
-      legsToWin: map['legsToWin'] ?? 1,
+      setsToWin: map['setsToWin'] ?? 1,
+      legsPerSet: map['legsPerSet'] ?? parsedLegsToWin,
+      legsToWin: parsedLegsToWin,
       playedAt: DateTime.fromMillisecondsSinceEpoch(map['playedAt'] ?? 0),
       player1Id: map['player1Id'] ?? '',
       player1Name: map['player1Name'] ?? 'Player 1',
+      player1Sets: map['player1Sets'] ?? 0,
       player1Legs: map['player1Legs'] ?? 0,
       player1Avg: (map['player1Avg'] ?? 0).toDouble(),
       player1BestFinish: map['player1BestFinish'] ?? 0,
@@ -148,6 +164,7 @@ class MatchModel {
       player1BestLeg: map['player1BestLeg'] ?? 0,
       player2Id: map['player2Id'] ?? '',
       player2Name: map['player2Name'] ?? 'Player 2',
+      player2Sets: map['player2Sets'] ?? 0,
       player2Legs: map['player2Legs'] ?? 0,
       player2Avg: (map['player2Avg'] ?? 0).toDouble(),
       player2BestFinish: map['player2BestFinish'] ?? 0,

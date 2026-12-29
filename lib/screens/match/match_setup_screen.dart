@@ -38,6 +38,9 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
   String _gameMode = '501'; // '501', '301', '101'
   bool _doubleIn = false;
   bool _doubleOut = true;
+  bool _useSets = false;
+  int _setsToWin = 2;
+  int _legsPerSet = 2;
   int _legsToWin = 1;
 
   @override
@@ -75,6 +78,8 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
 
     final firstThrower = _player1ThrowsFirst ? _player1! : _player2!;
     final secondThrower = _player1ThrowsFirst ? _player2! : _player1!;
+    final effectiveSetsToWin = _useSets ? _setsToWin : 1;
+    final effectiveLegsPerSet = _useSets ? _legsPerSet : _legsToWin;
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
@@ -84,7 +89,9 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
           gameMode: _gameMode,
           doubleIn: _doubleIn,
           doubleOut: _doubleOut,
-          legsToWin: _legsToWin,
+          setsToWin: effectiveSetsToWin,
+          legsPerSet: effectiveLegsPerSet,
+          legsToWin: effectiveLegsPerSet,
           competitionId: widget.competitionId,
           competitionName: widget.competitionName,
         ),
@@ -142,11 +149,16 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
                                   child: Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      Text(
-                                        '$_gameMode • ${_doubleIn ? 'DI/' : ''}${_doubleOut ? 'DO' : 'SO'} • First to $_legsToWin',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 13,
+                                      Flexible(
+                                        child: Text(
+                                          _useSets
+                                              ? '$_gameMode • ${_doubleIn ? 'DI/' : ''}${_doubleOut ? 'DO' : 'SO'} • First to $_setsToWin Sets ($_legsPerSet Legs)'
+                                              : '$_gameMode • ${_doubleIn ? 'DI/' : ''}${_doubleOut ? 'DO' : 'SO'} • First to $_legsToWin ${_legsToWin == 1 ? 'Leg' : 'Legs'}',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 12.5,
+                                          ),
                                         ),
                                       ),
                                       const SizedBox(width: 4),
@@ -207,9 +219,9 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
                               }).toList(),
                             ),
                             const SizedBox(height: 10),
-                            // Double In / Double Out / Legs
+                            // Double In / Double Out
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceAround,
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                               children: [
                                 FilterChip(
                                   label: const Text('Double In'),
@@ -237,31 +249,137 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
                                   onSelected: (v) =>
                                       setState(() => _doubleOut = v),
                                 ),
-                                DropdownButton<int>(
-                                  value: _legsToWin,
-                                  dropdownColor: AppColors.bgMid,
-                                  underline: const SizedBox(),
-                                  items: [1, 2, 3, 4, 5].map((legs) {
-                                    return DropdownMenuItem(
-                                      value: legs,
-                                      child: Text(
-                                        'First to $legs',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                    );
-                                  }).toList(),
-                                  onChanged: (v) {
-                                    if (v != null) {
-                                      setState(() => _legsToWin = v);
-                                    }
-                                  },
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            // Legs Only vs Sets & Legs Selector
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                ChoiceChip(
+                                  label: const Text('Legs Only'),
+                                  selected: !_useSets,
+                                  selectedColor: AppColors.cyan,
+                                  labelStyle: TextStyle(
+                                    color: !_useSets
+                                        ? Colors.black
+                                        : Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                  ),
+                                  onSelected: (_) =>
+                                      setState(() => _useSets = false),
+                                ),
+                                const SizedBox(width: 10),
+                                ChoiceChip(
+                                  label: const Text('Sets & Legs'),
+                                  selected: _useSets,
+                                  selectedColor: AppColors.gold,
+                                  labelStyle: TextStyle(
+                                    color: _useSets
+                                        ? Colors.black
+                                        : Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                  ),
+                                  onSelected: (_) =>
+                                      setState(() => _useSets = true),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 6),
+                            if (!_useSets)
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const Text(
+                                    'Match Length:',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white70,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  DropdownButton<int>(
+                                    value: _legsToWin,
+                                    dropdownColor: AppColors.bgMid,
+                                    underline: const SizedBox(),
+                                    items: [1, 2, 3, 4, 5].map((legs) {
+                                      return DropdownMenuItem(
+                                        value: legs,
+                                        child: Text(
+                                          'First to $legs ${legs == 1 ? 'Leg' : 'Legs'}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 13,
+                                            color: AppColors.neonGreen,
+                                          ),
+                                        ),
+                                      );
+                                    }).toList(),
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setState(() => _legsToWin = v);
+                                      }
+                                    },
+                                  ),
+                                ],
+                              )
+                            else
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceEvenly,
+                                children: [
+                                  DropdownButton<int>(
+                                    value: _setsToWin,
+                                    dropdownColor: AppColors.bgMid,
+                                    underline: const SizedBox(),
+                                    items: [1, 2, 3, 4, 5].map((sets) {
+                                      return DropdownMenuItem(
+                                        value: sets,
+                                        child: Text(
+                                          'First to $sets ${sets == 1 ? 'Set' : 'Sets'}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 13,
+                                            color: AppColors.gold,
+                                          ),
+                                        ),
+                                      );
+                                    }).toList(),
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setState(() => _setsToWin = v);
+                                      }
+                                    },
+                                  ),
+                                  DropdownButton<int>(
+                                    value: _legsPerSet,
+                                    dropdownColor: AppColors.bgMid,
+                                    underline: const SizedBox(),
+                                    items: [1, 2, 3, 4, 5].map((legs) {
+                                      return DropdownMenuItem(
+                                        value: legs,
+                                        child: Text(
+                                          'First to $legs ${legs == 1 ? 'Leg' : 'Legs'}/Set',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 13,
+                                            color: AppColors.neonGreen,
+                                          ),
+                                        ),
+                                      );
+                                    }).toList(),
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        setState(() => _legsPerSet = v);
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
+                            const SizedBox(height: 8),
                             Container(
                               width: double.infinity,
                               padding: const EdgeInsets.all(10),
@@ -277,9 +395,13 @@ class _MatchSetupScreenState extends State<MatchSetupScreen> {
                                 ),
                               ),
                               child: Text(
-                                'Start on $_gameMode and race to $_legsToWin ${_legsToWin == 1 ? 'leg' : 'legs'}. '
-                                '${_doubleIn ? 'Must hit a Double or Bullseye before scoring begins. ' : 'Straight In (any segment scores immediately). '}'
-                                '${_doubleOut ? 'Must reach exact 0 on a Double or Bullseye.' : 'Straight Out (any segment reaching 0 wins).'}',
+                                _useSets
+                                    ? 'Start on $_gameMode. Win $_legsPerSet ${_legsPerSet == 1 ? 'leg' : 'legs'} to win a set, and $_setsToWin ${_setsToWin == 1 ? 'set' : 'sets'} to win the match. '
+                                          '${_doubleIn ? 'Double In required. ' : 'Straight In. '}'
+                                          '${_doubleOut ? 'Double Out required.' : 'Straight Out.'}'
+                                    : 'Start on $_gameMode and race to $_legsToWin ${_legsToWin == 1 ? 'leg' : 'legs'}. '
+                                          '${_doubleIn ? 'Must hit a Double or Bullseye before scoring begins. ' : 'Straight In (any segment scores immediately). '}'
+                                          '${_doubleOut ? 'Must reach exact 0 on a Double or Bullseye.' : 'Straight Out (any segment reaching 0 wins).'}',
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   color: Colors.white.withValues(alpha: 0.85),

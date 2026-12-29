@@ -369,7 +369,9 @@ class HomeScreen extends StatelessWidget {
                                           'Delete Match Result?',
                                         ),
                                         content: Text(
-                                          'Remove ${m.player1Name} vs ${m.player2Name} (${m.player1Legs}-${m.player2Legs}) from recent results?',
+                                          m.setsToWin > 1
+                                              ? 'Remove ${m.player1Name} vs ${m.player2Name} (${m.player1Sets}-${m.player2Sets} Sets, ${m.player1Legs}-${m.player2Legs} Legs) from recent results?'
+                                              : 'Remove ${m.player1Name} vs ${m.player2Name} (${m.player1Legs}-${m.player2Legs}) from recent results?',
                                         ),
                                         actions: [
                                           TextButton(
@@ -461,10 +463,12 @@ class HomeScreen extends StatelessWidget {
                                           ),
                                         ),
                                         child: Text(
-                                          '${m.player1Legs} - ${m.player2Legs}',
+                                          m.setsToWin > 1
+                                              ? '${m.player1Sets} - ${m.player2Sets} (${m.player1Legs}-${m.player2Legs})'
+                                              : '${m.player1Legs} - ${m.player2Legs}',
                                           style: const TextStyle(
                                             fontWeight: FontWeight.w900,
-                                            fontSize: 15,
+                                            fontSize: 14,
                                           ),
                                         ),
                                       ),

@@ -47,6 +47,8 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen> {
           gameMode: comp.gameMode,
           doubleIn: false,
           doubleOut: comp.doubleOut,
+          setsToWin: comp.setsToWin,
+          legsPerSet: comp.legsPerSet,
           legsToWin: comp.legsToWin,
           competitionId: comp.id,
           competitionName: comp.name,
@@ -92,10 +94,12 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${comp.format.toUpperCase()} • ${comp.gameMode}',
+                                comp.setsToWin > 1
+                                    ? '${comp.format.toUpperCase()} • ${comp.gameMode} • FIRST TO ${comp.setsToWin} SETS (${comp.legsPerSet} LEGS)'
+                                    : '${comp.format.toUpperCase()} • ${comp.gameMode} • FIRST TO ${comp.legsToWin} ${comp.legsToWin == 1 ? 'LEG' : 'LEGS'}',
                                 style: const TextStyle(
                                   fontSize: 11,
-                                  letterSpacing: 1.8,
+                                  letterSpacing: 1.4,
                                   fontWeight: FontWeight.w800,
                                   color: AppColors.gold,
                                 ),
@@ -353,9 +357,11 @@ class _CompetitionDetailScreenState extends State<CompetitionDetailScreen> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
-                        fix.completed
-                            ? '${fix.player1Legs} - ${fix.player2Legs}'
-                            : 'VS',
+                        !fix.completed
+                            ? 'VS'
+                            : (comp.setsToWin > 1
+                                  ? '${fix.player1Sets} - ${fix.player2Sets} (${fix.player1Legs}-${fix.player2Legs})'
+                                  : '${fix.player1Legs} - ${fix.player2Legs}'),
                         style: const TextStyle(fontWeight: FontWeight.w900),
                       ),
                     ),

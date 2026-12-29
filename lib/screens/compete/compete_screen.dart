@@ -306,6 +306,9 @@ class _CreateCompetitionSheetState extends State<_CreateCompetitionSheet> {
   String _format = 'League';
   String _gameMode = '501';
   bool _doubleOut = true;
+  bool _useSets = true;
+  int _setsToWin = 2;
+  int _legsPerSet = 2;
   int _legsToWin = 2;
   late Set<String> _selectedPlayerIds;
   bool _isCreating = false;
@@ -345,6 +348,8 @@ class _CreateCompetitionSheetState extends State<_CreateCompetitionSheet> {
     final title = _nameController.text.trim().isEmpty
         ? 'Family $_format'
         : _nameController.text.trim();
+    final effectiveSetsToWin = _useSets ? _setsToWin : 1;
+    final effectiveLegsPerSet = _useSets ? _legsPerSet : _legsToWin;
 
     setState(() => _isCreating = true);
     try {
@@ -353,7 +358,9 @@ class _CreateCompetitionSheetState extends State<_CreateCompetitionSheet> {
         format: _format,
         gameMode: _gameMode,
         doubleOut: _doubleOut,
-        legsToWin: _legsToWin,
+        setsToWin: effectiveSetsToWin,
+        legsPerSet: effectiveLegsPerSet,
+        legsToWin: effectiveLegsPerSet,
         participants: chosenPlayers,
       );
       if (mounted) {
@@ -441,7 +448,14 @@ class _CreateCompetitionSheetState extends State<_CreateCompetitionSheet> {
                             color: selected ? Colors.black : Colors.white,
                             fontWeight: FontWeight.w800,
                           ),
-                          onSelected: (_) => setState(() => _format = fmt),
+                          onSelected: (_) => setState(() {
+                            _format = fmt;
+                            if (fmt == 'League') {
+                              _useSets = true;
+                              _setsToWin = 2;
+                              _legsPerSet = 2;
+                            }
+                          }),
                         );
                       }).toList(),
                     ),
@@ -458,7 +472,7 @@ class _CreateCompetitionSheetState extends State<_CreateCompetitionSheet> {
                       ),
                       child: Text(
                         _format == 'League'
-                            ? 'Double round-robin: everyone plays everyone twice (home & away). 2 pts per win, tie-breaker by leg difference.'
+                            ? 'Double round-robin: everyone plays everyone twice (home & away). Defaults to Best of 3 Sets (First to 2 Sets, 2 Legs/Set). 2 pts per win, tie-breaker by leg difference.'
                             : _format == 'Knockout'
                             ? 'Sudden-death bracket! Players are drawn into Semi-Finals and winners advance to the Grand Final.'
                             : _format == 'Winner Stays On'
@@ -472,7 +486,7 @@ class _CreateCompetitionSheetState extends State<_CreateCompetitionSheet> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
 
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -504,23 +518,113 @@ class _CreateCompetitionSheetState extends State<_CreateCompetitionSheet> {
                           ),
                           onSelected: (v) => setState(() => _doubleOut = v),
                         ),
-                        DropdownButton<int>(
-                          value: _legsToWin,
-                          dropdownColor: AppColors.bgMid,
-                          items: [1, 2, 3, 4, 5]
-                              .map(
-                                (l) => DropdownMenuItem(
-                                  value: l,
-                                  child: Text('First to $l'),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) {
-                              setState(() => _legsToWin = v);
-                            }
-                          },
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Sets & Legs'),
+                          selected: _useSets,
+                          selectedColor: AppColors.gold,
+                          labelStyle: TextStyle(
+                            color: _useSets ? Colors.black : Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                          ),
+                          onSelected: (_) => setState(() => _useSets = true),
                         ),
+                        const SizedBox(width: 8),
+                        ChoiceChip(
+                          label: const Text('Legs Only'),
+                          selected: !_useSets,
+                          selectedColor: AppColors.cyan,
+                          labelStyle: TextStyle(
+                            color: !_useSets ? Colors.black : Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                          ),
+                          onSelected: (_) => setState(() => _useSets = false),
+                        ),
+                        const Spacer(),
+                        if (_useSets) ...[
+                          DropdownButton<int>(
+                            value: _setsToWin,
+                            dropdownColor: AppColors.bgMid,
+                            underline: const SizedBox(),
+                            items: [1, 2, 3, 4, 5]
+                                .map(
+                                  (s) => DropdownMenuItem(
+                                    value: s,
+                                    child: Text(
+                                      '$s ${s == 1 ? 'Set' : 'Sets'}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.gold,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) {
+                                setState(() => _setsToWin = v);
+                              }
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          DropdownButton<int>(
+                            value: _legsPerSet,
+                            dropdownColor: AppColors.bgMid,
+                            underline: const SizedBox(),
+                            items: [1, 2, 3, 4, 5]
+                                .map(
+                                  (l) => DropdownMenuItem(
+                                    value: l,
+                                    child: Text(
+                                      '$l ${l == 1 ? 'Leg' : 'Legs'}/Set',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.neonGreen,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) {
+                                setState(() => _legsPerSet = v);
+                              }
+                            },
+                          ),
+                        ] else
+                          DropdownButton<int>(
+                            value: _legsToWin,
+                            dropdownColor: AppColors.bgMid,
+                            underline: const SizedBox(),
+                            items: [1, 2, 3, 4, 5]
+                                .map(
+                                  (l) => DropdownMenuItem(
+                                    value: l,
+                                    child: Text(
+                                      'First to $l ${l == 1 ? 'Leg' : 'Legs'}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.neonGreen,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) {
+                                setState(() => _legsToWin = v);
+                              }
+                            },
+                          ),
                       ],
                     ),
                     const SizedBox(height: 14),
